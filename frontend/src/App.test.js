@@ -1,0 +1,1269 @@
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import App from './App';
+
+jest.mock('firebase/app', () => ({ getApps: () => [], initializeApp: jest.fn() }));
+jest.mock('firebase/auth', () => ({
+  getAuth: () => ({ signOut: jest.fn() }),
+  setPersistence: jest.fn(),
+  RecaptchaVerifier: class { clear() {} },
+  signInWithPhoneNumber: jest.fn()
+}));
+
+function json(data) {
+  return { ok: true, headers: { get: () => 'application/json' }, json: async () => data };
+}
+
+const areas = [
+  { district: 'Salem', state: 'Tamil Nadu', stock: [1], tractor: 1400, tiller: 650 },
+  { district: 'Pune', state: 'Maharashtra', stock: [2], tractor: 1600, tiller: 780 }
+];
+const geolocationDescriptor = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
+
+beforeEach(() => {
+  window.history.replaceState({}, '', '/crops');
+  global.fetch = jest.fn(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  window.scrollTo = jest.fn();
+  localStorage.clear();
+  document.body.classList.remove('dark-mode');
+});
+
+afterEach(() => {
+  if (geolocationDescriptor) Object.defineProperty(navigator, 'geolocation', geolocationDescriptor);
+  else delete navigator.geolocation;
+  delete global.fetch;
+  sessionStorage.clear();
+  localStorage.clear();
+  document.body.classList.remove('dark-mode');
+});
+
+test('home focuses on farm tasks without requesting mandi prices', async () => {
+  window.history.replaceState({}, '', '/');
+  render(<App />);
+  await screen.findByRole('link', { name: 'Sign in' });
+  expect(screen.queryByText('Mandi prices')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'AI assistant' })).not.toBeInTheDocument();
+  expect(global.fetch.mock.calls.some(([url]) => url.startsWith('/api/prices'))).toBe(false);
+  expect(screen.queryByRole('link', { name: /^(More|Sell crops|Buy crops|Rent equipment|Fertilizers & pesticides)$/ })).not.toBeInTheDocument();
+  const tabs = within(screen.getByRole('navigation')).getAllByRole('link');
+  expect(tabs.map(tab => tab.textContent)).toEqual(['Home', 'Fertilizers', 'Buy/Sell Crops', 'Tools']);
+  const weather = screen.getByRole('heading', { level: 2, name: 'Local weather' });
+  expect(screen.getByRole('link', { name: 'Community' }).compareDocumentPosition(weather) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Dark mode' }));
+  expect(document.body).toHaveClass('dark-mode');
+  expect(localStorage.getItem('darkMode')).toBe('true');
+  const schemes = screen.getByRole('button', { name: 'Government schemes' });
+  expect(schemes).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(schemes);
+  expect(schemes).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('region', { name: 'Government schemes' })).toHaveAttribute('id', schemes.getAttribute('aria-controls'));
+  expect(screen.getByRole('region', { name: 'Government schemes' }).compareDocumentPosition(weather) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByText('Soil Health Card')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /New farmer registration/ })).toHaveAttribute('href', 'https://pmkisan.gov.in/RegistrationFormupdated.aspx');
+  expect(screen.getByRole('link', { name: /KCC application/ })).toHaveAttribute('href', 'https://pmkisan.gov.in/Documents/Kcc.pdf');
+  expect(document.querySelectorAll('.scheme-action[target="_blank"]')).toHaveLength(4);
+  fireEvent.click(schemes);
+  expect(schemes).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('region', { name: 'Government schemes' })).not.toBeInTheDocument();
+});
+
+test('Gemini carries the selected crop across follow-ups and keeps local guide questions private', async () => {
+  window.history.replaceState({}, '', '/');
+  const requests = [];
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/session') return json({ user: { id: 1 }, mode: 'local', aiConfigured: true, aiProvider: 'Gemini' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/notifications') return json([]);
+    if (url === '/api/chat') {
+      requests.push(JSON.parse(options.body));
+      return json({ reply: `Reply ${requests.length}` });
+    }
+    throw new Error(url);
+  });
+  render(<App />);
+  await screen.findByRole('link', { name: 'Profile' });
+  const dialog = document.querySelector('dialog');
+  dialog.showModal = () => dialog.setAttribute('open', '');
+  fireEvent.click(screen.getByRole('button', { name: 'Open farm chat' }));
+  fireEvent.change(screen.getByLabelText('Chat crop'), { target: { value: 'cotton' } });
+  function send(value) {
+    fireEvent.change(screen.getByLabelText('Ask a farming question'), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  }
+  send('How to water?');
+  await screen.findByText('Reply 1');
+  send('How often?');
+  await screen.findByText('Reply 2');
+  expect(requests[1]).toEqual({ lang: 'en', crop: 'cotton', message: 'How often?', history: [
+    { role: 'user', content: 'How to water?' }, { role: 'assistant', content: 'Reply 1' }
+  ] });
+  fireEvent.click(screen.getByText('Built-in guides'));
+  send('PM-Kisan');
+  await waitFor(() => expect(screen.getByRole('log')).toHaveTextContent('Guide: PM-Kisan'));
+  expect(requests).toHaveLength(2);
+  fireEvent.click(screen.getByText('Gemini'));
+  expect(screen.getByLabelText('Chat crop')).toHaveValue('');
+  expect(screen.getByRole('log')).toBeEmptyDOMElement();
+});
+
+test.each([true, false])('home chat distinguishes AI replies from local guides (configured: %s)', async configured => {
+  window.history.replaceState({}, '', '/');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: { id: 1 }, mode: 'local', aiConfigured: configured, aiProvider: configured ? 'Gemini' : null });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/chat') return json({ reply: 'Test AI reply' });
+    throw new Error(url);
+  });
+  render(<App />);
+  await screen.findByRole('link', { name: 'Profile' });
+  const dialog = document.querySelector('dialog');
+  dialog.showModal = () => dialog.setAttribute('open', '');
+  fireEvent.click(screen.getByRole('button', { name: 'Open farm chat' }));
+  fireEvent.change(screen.getByLabelText('Ask a farming question'), { target: { value: 'PM-Kisan' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(screen.getByRole('log')).toHaveTextContent(configured ? 'AI: Test AI reply' : 'Guide: PM-Kisan Samman Nidhi'));
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/chat')).toBe(configured);
+  fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+  expect(screen.getByRole('log')).toBeEmptyDOMElement();
+  fireEvent.change(screen.getByLabelText('Ask a farming question'), { target: { value: 'trac' } });
+  fireEvent.click(screen.getByRole('button', { name: 'How do I rent a tractor?' }));
+  await waitFor(() => expect(screen.getByRole('log')).toHaveTextContent(configured ? 'Test AI reply' : 'Compare per-acre rates'));
+  fireEvent.change(screen.getByLabelText('Ask a farming question'), { target: { value: 'What fertilizer is good for rice?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(screen.getByRole('log')).toHaveTextContent(configured ? 'Test AI reply' : 'Start with a soil test'));
+});
+
+test('home search opens an active equipment suggestion using the keyboard', async () => {
+  window.history.replaceState({}, '', '/');
+  global.fetch = jest.fn(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/suggestions?q=tra') return json([{ title: 'Tractor 45 HP', kind: 'equipment' }]);
+    if (url === '/api/products') return json([]);
+    throw new Error(url);
+  });
+  render(<App />);
+  const input = screen.getByRole('searchbox', { name: /Search farm supplies/ });
+  fireEvent.change(input, { target: { value: 'tra' } });
+  await screen.findByRole('option', { name: /Tractor 45 HP/ });
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(screen.getByRole('searchbox', { name: 'Search equipment' })).toHaveValue('Tractor 45 HP');
+});
+
+test('shared navigation changes the page and identifies the current route', async () => {
+  window.history.replaceState({}, '', '/plants');
+  render(<App />);
+
+  await screen.findByRole('link', { name: 'Sign in' });
+  const navigation = screen.getByRole('navigation', { name: 'Main navigation' });
+  fireEvent.click(within(navigation).getByRole('link', { name: 'Home' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Crop guide' }));
+
+  expect(screen.getByRole('heading', { level: 1, name: 'Crop guide' })).toBeInTheDocument();
+  expect(within(navigation).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+  expect(screen.getAllByRole('navigation')).toHaveLength(1);
+});
+
+test('weather warnings use local dates and thresholds, and one bell reminder follows the checked location', async () => {
+  window.history.replaceState({}, '', '/');
+  const report = {
+    location: 'Salem', time: '2026-12-25T10:00', temperature: 35, wind: 20, humidity: 86, precipitation: 0,
+    forecast: [
+      { date: '2026-12-25', low: 18, high: 35, rain: 60, wind: 20 },
+      { date: '2026-12-26', low: 19, high: 30, rain: 20, wind: 19 }
+    ]
+  };
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: { id: 1, ...areas[0] }, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/notifications') return json([]);
+    if (url === '/api/weather?location=Salem&state=Tamil+Nadu') return json(report);
+    if (url === '/api/weather?location=Pune&state=Maharashtra') return json({
+      ...report, location: 'Pune', temperature: 34, wind: 19, humidity: 85,
+      forecast: [{ date: '2026-12-26', low: 17, high: 36, rain: 90 }]
+    });
+    throw new Error(url);
+  });
+  render(<App />);
+  const reminders = within((await screen.findByText('Farm reminders')).parentElement);
+  expect(reminders.getByText(/High heat/)).toBeVisible();
+  expect(reminders.getByText(/High humidity/)).toBeVisible();
+  expect(reminders.getByText(/Rain likely/)).toBeVisible();
+  expect(reminders.getByText(/Strong wind/)).toBeVisible();
+  fireEvent.click(screen.getByText('Forecast · rain chance'));
+  expect(screen.getByText(/Low rain chance/)).toBeVisible();
+  fireEvent.click(await screen.findByRole('link', { name: 'Notifications (1)' }));
+  expect(screen.getByText('Weather reminders · Salem')).toBeVisible();
+  fireEvent.click(screen.getByText('Mark all as read'));
+  expect(await screen.findByRole('link', { name: 'Notifications (0)' })).toBeInTheDocument();
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/notifications/read')).toBe(false);
+  fireEvent.click(screen.getByRole('link', { name: 'Home' }));
+  await screen.findByText('Farm reminders');
+  expect(screen.getByRole('link', { name: 'Notifications (0)' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Farm location'), { target: { value: '1' } });
+  await screen.findByText('Pune · 34°C');
+  expect(screen.queryByText('Farm reminders')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link', { name: 'Notifications (0)' }));
+  expect(await screen.findByText('No notifications yet.')).toBeVisible();
+});
+
+test('a new town can be checked while the previous forecast is loading', async () => {
+  window.history.replaceState({}, '', '/');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/weather?location=Pune&state=') return new Promise(() => {});
+    if (url === '/api/weather?location=Salem&state=') return json({ location: 'Salem', time: '2026-12-22T14:00', temperature: 25, forecast: [] });
+    throw new Error(url);
+  });
+  render(<App />);
+  const input = screen.getByLabelText('Town in India');
+  const check = screen.getByRole('button', { name: 'Check' });
+  fireEvent.click(check);
+  expect(input).toHaveFocus();
+  expect(screen.getByText(/Type at least 2 letters/)).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: ' P ' } });
+  fireEvent.click(check);
+  expect(global.fetch.mock.calls.some(([url]) => url.startsWith('/api/weather?'))).toBe(false);
+  fireEvent.change(input, { target: { value: 'Pune' } });
+  expect(screen.queryByText(/Type at least 2 letters/)).not.toBeInTheDocument();
+  fireEvent.click(check);
+  expect(check).toBeDisabled();
+  expect(check).toHaveTextContent('Checking');
+  fireEvent.change(input, { target: { value: 'Salem' } });
+  expect(check).toBeEnabled();
+  fireEvent.click(check);
+  expect(await screen.findByText(/Salem · 25°C/)).toBeInTheDocument();
+});
+
+test('choosing a weather suggestion keeps the forecast collapsed and does not change the farm district', async () => {
+  window.history.replaceState({}, '', '/');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/weather/towns?q=Pun') return json([{ label: 'Pune', detail: 'Maharashtra', latitude: 18, longitude: 73 }]);
+    if (url === '/api/weather?latitude=18&longitude=73') return json({
+      time: '2026-12-22T14:00', temperature: 25,
+      forecast: [{ date: '2026-12-22', low: 18, high: 28, rain: 10 }]
+    });
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.change(screen.getByLabelText('Town in India'), { target: { value: 'Pun' } });
+  fireEvent.click(await screen.findByRole('option', { name: 'Pune Maharashtra' }));
+  expect(await screen.findByText(/Pune, Maharashtra · 25°C/)).toBeInTheDocument();
+  expect(screen.getByLabelText('Farm location')).toHaveValue('');
+  const forecast = screen.getByText('Forecast · rain chance').closest('details');
+  expect(forecast).not.toHaveAttribute('open');
+  fireEvent.click(screen.getByText('Forecast · rain chance'));
+  expect(forecast).toHaveAttribute('open');
+  expect(within(forecast).getByText('18–28°C · 10%')).toBeVisible();
+});
+
+test('device location shows progress and requests weather only after coordinates arrive', async () => {
+  window.history.replaceState({}, '', '/');
+  let located;
+  Object.defineProperty(navigator, 'geolocation', {
+    configurable: true,
+    value: { getCurrentPosition: jest.fn(success => { located = success; }) }
+  });
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/weather?latitude=18.12&longitude=73.99') return json({
+      location: '18.12, 73.99', time: '2026-12-22T14:00', temperature: 25, forecast: []
+    });
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Use my location' }));
+  expect(screen.getByRole('button', { name: 'Locating…' })).toBeDisabled();
+  expect(global.fetch.mock.calls.some(([url]) => url.startsWith('/api/weather?'))).toBe(false);
+  await act(async () => located({ coords: { latitude: 18.12345, longitude: 73.98765 } }));
+  expect(await screen.findByText('18.12, 73.99 · 25°C')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Use my location' })).toBeEnabled();
+});
+
+test.each([
+  [1, /Location permission is blocked/],
+  [2, /Your device could not determine its location/],
+  [3, /Finding your location timed out/],
+  [null, /Device location is not supported/]
+])('device location failure %s explains recovery without requesting weather', async (code, message) => {
+  window.history.replaceState({}, '', '/');
+  Object.defineProperty(navigator, 'geolocation', {
+    configurable: true,
+    value: code === null ? undefined : { getCurrentPosition: jest.fn((success, failure) => failure({ code })) }
+  });
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Use my location' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  expect(screen.getByRole('button', { name: 'Use my location' })).toBeEnabled();
+  expect(global.fetch.mock.calls.some(([url]) => url.startsWith('/api/weather?'))).toBe(false);
+});
+
+describe('Firebase phone sign-in', () => {
+  const originalEnv = process.env;
+  beforeEach(() => {
+    process.env = { ...originalEnv, REACT_APP_FIREBASE_API_KEY: 'test', REACT_APP_FIREBASE_APP_ID: 'test',
+      REACT_APP_FIREBASE_AUTH_DOMAIN: 'example.test', REACT_APP_FIREBASE_PROJECT_ID: 'farm-test' };
+    global.fetch.mockImplementation(async url => {
+      if (url === '/api/session') return json({ mode: 'firebase', user: null });
+      if (url === '/api/areas') return json(areas);
+      if (url === '/api/auth/firebase') return json({ id: 1, name: '', phone: '+919000000000' });
+      throw new Error(url);
+    });
+    window.history.replaceState({}, '', '/account');
+  });
+  afterEach(() => { process.env = originalEnv; });
+
+  test('incomplete web settings prevent a phone prompt', async () => {
+    delete process.env.REACT_APP_FIREBASE_APP_ID;
+    render(<App />);
+    expect(await screen.findByText(/Phone login is not configured/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Mobile number/)).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ['auth/operation-not-allowed', 'SMS region policy for India (+91)'],
+    ['auth/billing-not-enabled', 'Firebase billing is off']
+  ])('a blocked SMS request explains %s without asking for a code', async (code, message) => {
+    const { signInWithPhoneNumber } = await import('firebase/auth');
+    signInWithPhoneNumber.mockRejectedValueOnce({ code });
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText(/Mobile number/), { target: { value: '9000000000' } });
+    fireEvent.click(screen.getByText('Send code'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByLabelText('Six-digit code')).not.toBeInTheDocument();
+    expect(screen.getByText('Send code')).toBeEnabled();
+  });
+
+  test('an incorrect code can be corrected before exchanging the Firebase token', async () => {
+    const { signInWithPhoneNumber } = await import('firebase/auth');
+    const confirm = jest.fn().mockRejectedValueOnce({ code: 'auth/invalid-verification-code' })
+      .mockResolvedValueOnce({ user: { getIdToken: async () => 'test-token' } });
+    signInWithPhoneNumber.mockResolvedValueOnce({ confirm });
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText(/Mobile number/), { target: { value: '9000000000' } });
+    fireEvent.click(screen.getByText('Send code'));
+    const code = await screen.findByLabelText('Six-digit code');
+    expect(signInWithPhoneNumber).toHaveBeenCalledWith(expect.anything(), '+919000000000', expect.anything());
+    fireEvent.change(code, { target: { value: '111111' } });
+    fireEvent.click(screen.getByText('Verify code'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Incorrect code');
+    expect(global.fetch).not.toHaveBeenCalledWith('/api/auth/firebase', expect.anything());
+    fireEvent.change(code, { target: { value: '222222' } });
+    fireEvent.click(screen.getByText('Verify code'));
+    expect(await screen.findByLabelText('Name')).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith('/api/auth/firebase', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ token: 'test-token' })
+    }));
+  });
+});
+
+test('phone verification creates an account and saves a profile', async () => {
+  window.history.replaceState({}, '', '/account');
+  const user = { id: 1, phone: '+919000000000', name: '', state: '', district: '' };
+  global.fetch.mockResolvedValueOnce(json({ mode: 'local', user: null }))
+    .mockResolvedValueOnce(json(areas))
+    .mockResolvedValueOnce(json({ id: 'challenge' }))
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json([]))
+    .mockResolvedValueOnce(json({ ...user, name: 'Test Grower', state: 'Tamil Nadu', district: 'Salem' }));
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText(/Mobile number/), { target: { value: '9000000000' } });
+  fireEvent.click(screen.getByText('Send code'));
+  fireEvent.change(await screen.findByLabelText('Six-digit code'), { target: { value: '123456' } });
+  fireEvent.click(screen.getByText('Verify code'));
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Test Grower' } });
+  fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Tamil Nadu' } });
+  fireEvent.change(screen.getByLabelText('District'), { target: { value: 'Salem' } });
+  fireEvent.click(screen.getByText('Save profile'));
+  expect(await screen.findByText('Profile saved')).toBeInTheDocument();
+  expect(screen.getByText('Save profile')).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: '   ' } });
+  expect(screen.getByText('Save profile')).toBeDisabled();
+  expect(screen.queryByText('Profile saved')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Maharashtra' } });
+  expect(screen.getByLabelText('District').list.options[0].value).toBe('Pune');
+  fireEvent.click(screen.getByText('Discard changes'));
+  expect(screen.getByLabelText('Name')).toHaveValue('Test Grower');
+  expect(screen.getByLabelText('State')).toHaveValue('Tamil Nadu');
+  expect(screen.getByLabelText('District')).toHaveValue('Salem');
+  expect(global.fetch).toHaveBeenCalledWith('/api/profile', expect.objectContaining({
+    method: 'PUT', body: JSON.stringify({ name: 'Test Grower', state: 'Tamil Nadu', district: 'Salem' })
+  }));
+});
+
+test('a saved theme applies when opening a catalog page directly', async () => {
+  localStorage.setItem('darkMode', 'true');
+  window.history.replaceState({}, '', '/crops');
+
+  render(<App />);
+  await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+
+  expect(document.body).toHaveClass('dark-mode');
+  expect(screen.getByRole('heading', { name: 'Crop guide' })).toBeInTheDocument();
+});
+
+test('the bell shows unread orders and marks only the displayed notifications read', async () => {
+  const rows = [
+    { id: 9, audience: 'seller', stage: 'placed', orderId: 2, createdAt: 2000, readAt: null },
+    { id: 8, audience: 'buyer', stage: 'dispatched', orderId: 1, createdAt: 1000, readAt: null },
+    { id: 7, audience: 'demo', stage: 'cancelled', orderId: 1, createdAt: 500, readAt: 600 }
+  ];
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/session') return json({ mode: 'firebase', user: { id: 3 } });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/notifications') return json(rows.map(row => ({ ...row })));
+    if (url === '/api/notifications/read' && options.method === 'PATCH') {
+      rows.unshift({ id: 10, audience: 'buyer', stage: 'delivered', orderId: 1, createdAt: 3000, readAt: null });
+      for (const row of rows) if (row.id <= JSON.parse(options.body).through) row.readAt = 4000;
+      return json({ ok: true });
+    }
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('link', { name: 'Notifications (2)' }));
+  expect(screen.getByRole('link', { name: /New customer order #2/ })).toHaveAttribute('href', '/dealer');
+  expect(screen.getByRole('link', { name: /Order dispatched #1/ })).toHaveAttribute('href', '/orders');
+  expect(screen.getByText('Test · Order cancelled #1')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Mark all as read'));
+  expect(await screen.findByRole('link', { name: 'Notifications (1)' })).toBeInTheDocument();
+  expect(screen.getByText('Order delivered #1')).toBeInTheDocument();
+});
+
+test('dealer COD requires consent, opens buyer tracking and allows cancellation before dispatch', async () => {
+  const original = Object.getOwnPropertyDescriptor(window, 'crypto');
+  Object.defineProperty(window, 'crypto', { configurable: true, value: { randomUUID: () => '00000000-0000-4000-8000-000000000001' } });
+  try {
+    window.history.replaceState({}, '', '/fertilizers');
+    sessionStorage.setItem('dealerPin', '507001');
+    const item = { id: 2, dealerId: 7, name: 'Compost', pack: '5 kg', shop: 'Dealer A', kind: 'fertilizer',
+      price: 180, quantity: 5, updatedAt: Date.now(), checkoutEnabled: true };
+    let order;
+    global.fetch.mockImplementation(async (url, options) => {
+      if (url === '/api/session') return json({ user: { id: 9 }, mode: 'firebase' });
+      if (url === '/api/areas') return json(areas);
+      if (['/api/orders', '/api/favourites', '/api/products', '/api/recent-purchases'].includes(url)) return json([]);
+      if (url === '/api/dealer-products?pin=507001') return json([item]);
+      if (url === '/api/dealer-orders' && options.method === 'POST') {
+        order = { ...JSON.parse(options.body), id: 11, status: 'placed', placedAt: Date.now(), total: 360, shop: item.shop };
+        return json({ id: order.id });
+      }
+      if (url === '/api/dealer-orders') return json([order]);
+      if (url === '/api/dealer-orders/11' && JSON.parse(options.body).status === 'cancelled') {
+        order = { ...order, status: 'cancelled', cancelledAt: Date.now() };
+        return json({ status: order.status });
+      }
+      throw new Error(url);
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByText(/Buy now/));
+    fireEvent.change(screen.getByLabelText('Packs'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Delivery address'), { target: { value: 'Test farm' } });
+    fireEvent.click(screen.getByText(/Place COD order.*360/));
+    expect(order).toBeUndefined();
+    fireEvent.click(screen.getByLabelText(/Share my phone/));
+    fireEvent.click(screen.getByText(/Place COD order.*360/));
+    expect(await screen.findByText('Order placed')).toBeInTheDocument();
+    expect(order).toMatchObject({ productId: 2, quantity: 2, consent: true, address: 'Test farm', pin: '507001' });
+    expect(screen.queryByText('Confirm order')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Cancel order'));
+    fireEvent.click(screen.getByText('Confirm'));
+    expect(await screen.findByText('Cancelled')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('Cancel order')).not.toBeInTheDocument();
+  } finally {
+    if (original) Object.defineProperty(window, 'crypto', original);
+    else delete window.crypto;
+  }
+});
+
+test('dealer dashboard advances confirmed orders and removes cancellation after dispatch', async () => {
+  window.history.replaceState({}, '', '/dealer');
+  let order = { id: 11, status: 'confirmed', placedAt: 1000, confirmedAt: 2000, shop: 'Farm', name: 'Compost',
+    pack: '1 kg', quantity: 2, total: 200, address: 'Test farm', pin: '507001', phone: '+919000000000' };
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/session') return json({ user: { id: 7 }, mode: 'firebase' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/dealer') return json({ dealer: { active: true, pins: ['507001'], shop: 'Farm', kind: 'fertilizer' },
+      orders: [order], stock: [], reviewEnabled: true });
+    if (url === '/api/dealer-orders/11' && JSON.parse(options.body).status === 'dispatched') {
+      order = { ...order, status: 'dispatched', dispatchedAt: 3000 };
+      return json({ status: order.status });
+    }
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByText('Mark dispatched'));
+  fireEvent.click(screen.getByText('Confirm'));
+  expect(await screen.findByText('Mark delivered')).toBeInTheDocument();
+  expect(screen.queryByText('Cancel order')).not.toBeInTheDocument();
+});
+
+test('PIN search keeps dealer contact separate from the demo cart', async () => {
+  window.history.replaceState({}, '', '/fertilizers');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: { id: 9 }, mode: 'firebase' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/favourites' || url === '/api/products' || url === '/api/recent-purchases') return json([]);
+    if (url === '/api/dealer-products?pin=507001') return json([{
+      id: 2, dealerId: 7, name: 'Compost', pack: '5 kg', shop: 'Dealer A', kind: 'fertilizer', price: 180, quantity: 5, updatedAt: Date.now(), hasPhoto: 1, crops: ['cotton']
+    }]);
+    if (url === '/api/dealer-products/2/contact?pin=507001') return json({ phone: '+919000000001' });
+    throw new Error(url);
+  });
+  render(<App />);
+  const pin = await screen.findByLabelText('Delivery PIN code');
+  fireEvent.change(pin, { target: { value: '507001' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Check stock' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Contact dealer' }));
+  expect(screen.getByAltText('Compost')).toHaveAttribute('src', '/api/dealer-products/2/photo?pin=507001');
+  expect(screen.getByText('Licence manually reviewed')).toBeInTheDocument();
+  expect(screen.queryByText(/Buy now/)).not.toBeInTheDocument();
+  expect(screen.getByText('Matching products: 1 · PIN 507001')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Chilli' }));
+  expect(screen.getByRole('img', { name: 'Spinetoram 11.7% SC' })).toBeInTheDocument();
+  expect(screen.queryByText('TNAU Cotton Plus')).toBeNull();
+  expect(screen.queryByAltText('Compost')).toBeNull();
+  expect(screen.queryByText('Demo shop')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Cotton' }));
+  expect(screen.getByRole('img', { name: 'TNAU Cotton Plus' })).toBeInTheDocument();
+  expect(screen.queryByText('Spinetoram 11.7% SC')).toBeNull();
+  expect(screen.getByText(/Label crops reported by dealer: Cotton/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Contact dealer' }));
+  expect(screen.getByRole('link', { name: /View shop/ })).toHaveAttribute('href', '/dealers/7?pin=507001');
+  expect(await screen.findByRole('link', { name: /919000000001/ })).toHaveAttribute('href', 'tel:+919000000001');
+  expect(screen.queryByRole('button', { name: /Add Compost/ })).toBeNull();
+  fireEvent.change(pin, { target: { value: '507002' } });
+  expect(screen.queryByText(/Dealer A/)).toBeNull();
+  sessionStorage.removeItem('dealerPin');
+});
+
+test('editing an approved rating hides it from the dealer profile until moderated again', async () => {
+  window.history.replaceState({}, '', '/dealers/7?pin=507001');
+  let pending = false;
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/session') return json({ user: { id: 9 }, mode: 'firebase' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/dealers/7?pin=507001') return json({
+      shop: 'Example shop', kind: 'fertilizer', products: [{ id: 2, shop: 'Example shop', kind: 'fertilizer',
+        name: 'Compost', pack: '5 kg', price: 180, quantity: 4, rating: 5, reviewCount: 1, updatedAt: Date.now() }]
+    });
+    if (url === '/api/dealer-products/2/reviews?pin=507001') {
+      if (options.method === 'PUT') {
+        pending = JSON.parse(options.body).rating === 3;
+        return json({ status: 'pending' });
+      }
+      const mine = { rating: pending ? 3 : 5, comment: 'Good pack', status: pending ? 'pending' : 'approved', updatedAt: Date.now() };
+      return json({ reviews: pending ? [] : [mine], mine, canReview: true, reviewEnabled: true });
+    }
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /Reviews \(1\)/ }));
+  expect(await screen.findByText('Unverified purchases')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Rating'), { target: { value: '3' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Submit for review' }));
+  expect(await screen.findByText('Awaiting approval')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Reviews (0)' }));
+  expect(screen.getByRole('button', { name: 'Reviews (0)', expanded: false })).toBeInTheDocument();
+});
+
+test('dealer registration sends affirmative contact consent and individual delivery PINs', async () => {
+  window.history.replaceState({}, '', '/dealer');
+  const applications = [];
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/session') return json({ mode: 'local', user: { id: 1, name: 'Test dealer' } });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/dealer' && options.method === 'POST') {
+      applications.push(JSON.parse(options.body));
+      return json({ status: 'pending' });
+    }
+    if (url === '/api/dealer') return json({ dealer: applications.length ? { ...applications[0], status: 'pending' } : null, stock: [] });
+    throw new Error(url);
+  });
+  render(<App />);
+  await screen.findByText('Register your shop');
+  for (const [label, value] of [['Shop name', 'Test'], ['Registered shop address', 'Test address'],
+    ['Licence number', 'TEST'], ['Issuing authority', 'Test issuer'], ['Licence expiry', '2099-01-01'],
+    ['Delivery PIN codes, separated by commas', '507001, 507002']]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(screen.getByLabelText(/Signed-in farmers may call me/));
+  fireEvent.click(screen.getByRole('button', { name: 'Submit for review' }));
+  expect(await screen.findByText('Awaiting licence review')).toBeInTheDocument();
+  expect(screen.getByText('Delivery PIN codes: 507001, 507002')).toBeInTheDocument();
+  expect(applications[0]).toMatchObject({ contactConsent: true, pins: ['507001', '507002'] });
+});
+
+test('approving a dealer requires all three manual checks', async () => {
+  window.history.replaceState({}, '', '/dealer');
+  const decisions = [];
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/session') return json({ user: { id: 9 }, mode: 'firebase' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/dealer') return json({ admin: true });
+    if (url === '/api/dealer/moderation') return json([]);
+    if (url === '/api/dealer/reviews') return json([
+      { id: 1, shop: 'Shop', status: 'pending', revision: 2, pins: ['507001'] },
+      { id: 2, shop: 'Expired', status: 'pending', expired: true, revision: 1, pins: ['507002'] }
+    ]);
+    if (url === '/api/dealer/reviews/1') {
+      decisions.push(JSON.parse(options.body));
+      return json({ status: 'approved' });
+    }
+    throw new Error(url);
+  });
+  render(<App />);
+  const approve = await screen.findByRole('button', { name: /I verified the licence/ });
+  expect(screen.getByText('Licence expired')).toBeInTheDocument();
+  fireEvent.click(approve);
+  expect(decisions).toHaveLength(0);
+  screen.getAllByRole('checkbox').forEach(box => fireEvent.click(box));
+  fireEvent.click(approve);
+  await waitFor(() => expect(decisions).toEqual([{ status: 'approved', revision: 2, checks: { identity: true, licence: true, scope: true } }]));
+});
+
+test('dealers can attach a downsized photo when adding stock', async () => {
+  window.history.replaceState({}, '', '/dealer');
+  const uploads = [];
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/session') return json({ user: { id: 9 }, mode: 'firebase' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/dealer') return json({
+      dealer: { shop: 'Farm', active: true, kind: 'fertilizer', pins: ['507001'] }, reviewEnabled: true, stock: []
+    });
+    if (url === '/api/dealer/stock') {
+      uploads.push(JSON.parse(options.body));
+      return json({ id: 1 });
+    }
+    throw new Error(url);
+  });
+  const previous = global.createImageBitmap;
+  const drawImage = jest.fn();
+  const context = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage, fillRect: jest.fn() });
+  const encode = jest.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,Zm90bw==');
+  global.createImageBitmap = async () => ({ width: 3000, height: 2000, close: jest.fn() });
+  try {
+    render(<App />);
+    fireEvent.click(await screen.findByText('Add product', { selector: 'summary' }));
+    const input = screen.getByLabelText(/Product photo/);
+    fireEvent.click(screen.getByLabelText('Cotton'));
+    fireEvent.click(screen.getByLabelText('Green gram'));
+    fireEvent.change(input, { target: { files: [new File(['photo'], 'pack.jpg', { type: 'image/jpeg' })] } });
+    for (const [key, value] of Object.entries({ name: 'Compost', pack: '2 kg', price: '100', quantity: '2' })) {
+      fireEvent.change(input.form.elements.namedItem(key), { target: { value } });
+    }
+    fireEvent.submit(input.form);
+    await waitFor(() => expect(uploads).toEqual([{ name: 'Compost', pack: '2 kg', price: 100, quantity: 2, photo: 'Zm90bw==', crops: ['cotton','green-gram'] }]));
+    expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 1200, 800);
+  } finally {
+    global.createImageBitmap = previous;
+    context.mockRestore();
+    encode.mockRestore();
+  }
+});
+
+test('dealer inventory filters distinguish low, empty and archived packs', async () => {
+  window.history.replaceState({}, '', '/dealer');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: { id: 9 }, mode: 'firebase' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/dealer') return json({
+      dealer: { shop: 'Farm', active: true, daysLeft: 30, kind: 'fertilizer', pins: ['507001'] }, reviewEnabled: true,
+      stock: [5, 6, 0, 3].map((quantity, id) => ({ id, name: `Pack ${id}`, pack: '1 kg', price: 10, quantity, archived: id === 3 ? 1 : 0, reviewCount: id === 0 ? 2 : 0, rating: id === 0 ? 4.5 : null }))
+    });
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Low stock (1–5): 1' }));
+  expect(screen.getByText('Licence expires soon. Days left: 30')).toBeInTheDocument();
+  expect(screen.getByText('Published reviews: 2 · 4.5 / 5')).toBeInTheDocument();
+  expect(screen.getByText(/Pack 0 ·/)).toBeInTheDocument();
+  expect(screen.queryByText(/Pack 1 ·/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Archived: 1' }));
+  expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Search inventory'), { target: { value: 'absent' } });
+  expect(screen.getByText('No products in this view.')).toBeInTheDocument();
+});
+
+test('a signed-in farmer can retry a failed catalogue request and update account favourites', async () => {
+  window.history.replaceState({}, '', '/fertilizers');
+  let failed = false;
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/session') return json({ user: { id: 8 }, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/favourites') return json([1]);
+    if (url === '/api/recent-purchases') return json([]);
+    if (url === '/api/favourites/1' && options.method === 'PUT' && JSON.parse(options.body).saved === false) return json([]);
+    if (url === '/api/products') {
+      if (!failed) { failed = true; throw new Error('Offline'); }
+      return json([{ id: 1, name: ['Compost'], shop: 'Demo', kind: 'fertilizer', pack: '5 kg', price: 180 }]);
+    }
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  const heart = await screen.findByRole('button', { name: 'Favourites: Compost', pressed: true });
+  fireEvent.click(heart);
+  await waitFor(() => expect(heart).toHaveAttribute('aria-pressed', 'false'));
+});
+
+test('Tamil crop search matches translated categories, units and soil names', async () => {
+  render(<App />);
+  await screen.findByRole('link', { name: 'Sign in' });
+  fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'ta' } });
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'தானியம்' } });
+  expect(screen.getByText('களிமண்')).toBeVisible();
+  expect(screen.getByText('50-60 குவிண்டால்/ஏக்கர்')).toBeVisible();
+  expect(screen.queryByText('கரிசல் மண்')).not.toBeInTheDocument();
+});
+
+test('community search and reactions persist when changing language', async () => {
+  window.history.replaceState({}, '', '/irrigation');
+  render(<App />);
+  await screen.findByRole('link', { name: 'Sign in' });
+  const language = screen.getByLabelText('Language');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ड्रिप' } });
+  fireEvent.change(language, { target: { value: 'hi' } });
+  expect(screen.getByText(/ड्रिप सिंचाई/)).toBeVisible();
+  expect(screen.queryByText('Rajesh Kumar')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /पसंद/ }));
+  fireEvent.change(language, { target: { value: 'te' } });
+  expect(screen.getByText(/బిందు సేద్యానికి/)).toBeVisible();
+  expect(screen.getByText(/457 ఇష్టాలు/)).toBeVisible();
+});
+
+test('Hindi built-in chat recognizes local and English scheme names', async () => {
+  window.history.replaceState({}, '', '/');
+  render(<App />);
+  await screen.findByRole('link', { name: 'Sign in' });
+  const dialog = document.querySelector('dialog');
+  dialog.showModal = () => dialog.setAttribute('open', '');
+  const language = screen.getByLabelText('Language');
+  fireEvent.change(language, { target: { value: 'hi' } });
+  expect(await screen.findByRole('option', { name: 'सेलम, तमिलनाडु' })).toHaveValue('0');
+  const open = screen.getByRole('button', { name: /चैट/ });
+  fireEvent.click(open);
+  for (const question of ['फसल बीमा कैसे लें?', 'PMFBY']) {
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: question } });
+    fireEvent.click(within(dialog).getByText('भेजें'));
+    await waitFor(() => expect(within(dialog).getByRole('textbox')).toHaveValue(''));
+  }
+  expect(screen.getByRole('log').textContent.match(/प्रधानमंत्री फसल बीमा योजना:/g)).toHaveLength(2);
+});
+
+test('local OTP errors follow a language change without clearing the entered code', async () => {
+  window.history.replaceState({}, '', '/account');
+  render(<App />);
+  const phone = await screen.findByLabelText(/Mobile number/);
+  global.fetch.mockResolvedValueOnce(json({ id: 'challenge' }))
+    .mockResolvedValueOnce({ ...json({ error: 'Incorrect verification code.' }), ok: false });
+  fireEvent.change(phone, { target: { value: '9000000000' } });
+  fireEvent.click(screen.getByText('Send code'));
+  const code = await screen.findByLabelText('Six-digit code');
+  fireEvent.change(code, { target: { value: '123456' } });
+  fireEvent.click(screen.getByText('Verify code'));
+  await screen.findByText('Incorrect verification code.');
+  fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'te' } });
+  expect(screen.getByText('ధృవీకరణ కోడ్ తప్పు.')).toBeVisible();
+  expect(code).toHaveValue('123456');
+});
+
+test('the supplies guide narrows results by crop and keeps the selection when changing language', async () => {
+  window.history.replaceState({}, '', '/plants');
+  render(<App />);
+  fireEvent.change(screen.getByRole('combobox', { name: /My crop/ }), { target: { value: 'Rice' } });
+  expect(screen.getByText('Certified Paddy Seeds (IR-64)')).toBeInTheDocument();
+  expect(screen.queryByText('Tomato F1 Hybrid Seeds')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'te' } });
+  expect(screen.getByRole('combobox', { name: /నా పంట/ })).toHaveValue('Rice');
+  expect(await screen.findByRole('option', { name: 'వరి' })).toBeInTheDocument();
+  expect(screen.getByText('ధృవీకరించిన వరి విత్తనాలు (IR-64)')).toBeInTheDocument();
+  expect(screen.getByText('తమిళనాడుకు అనువైన అధిక దిగుబడి వరి రకం')).toBeInTheDocument();
+  expect(screen.getByText('20-25 కిలోలు/ఎకరం')).toBeInTheDocument();
+});
+
+test('pack price sorting respects the selected shop and restores catalogue order', async () => {
+  window.history.replaceState({}, '', '/fertilizers');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/products') return json([180, 90, 210, 50].map((price, index) => ({
+      id: index + 1, name: [`Pack ${price}`], shop: index === 3 ? 'Other' : 'Demo',
+      kind: 'fertilizer', pack: '5 kg', price
+    })));
+    throw new Error(url);
+  });
+  render(<App />);
+  await screen.findByRole('option', { name: 'Demo' });
+  fireEvent.change(screen.getByLabelText('Shop'), { target: { value: 'Demo' } });
+  const sort = screen.getByLabelText('Sort by');
+  const names = () => screen.getAllByRole('heading', { name: /^Pack / }).map(h => h.textContent);
+  fireEvent.change(sort, { target: { value: 'asc' } });
+  expect(names()).toEqual(['Pack 90', 'Pack 180', 'Pack 210']);
+  fireEvent.change(sort, { target: { value: 'desc' } });
+  expect(names()).toEqual(['Pack 210', 'Pack 180', 'Pack 90']);
+  fireEvent.change(sort, { target: { value: '' } });
+  expect(names()).toEqual(['Pack 180', 'Pack 90', 'Pack 210']);
+});
+
+test('suggestions rank purchase and favourite categories and exclude cart and out-of-district items', async () => {
+  window.history.replaceState({}, '', '/fertilizers');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: { id: 8 }, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/favourites') return json([3]);
+    if (url === '/api/recent-purchases') return json([4, 4]);
+    if (url === '/api/products') return json(['Compost', 'Neem', 'Manure', 'Soap'].map((name, i) => ({
+      id: i + 1, name: [name], shop: 'Demo', kind: i % 2 ? 'pesticide' : 'fertilizer', pack: '1 kg', price: 100
+    })));
+    throw new Error(url);
+  });
+  render(<App />);
+  const links = () => within(screen.getByRole('region', { name: 'Suggested for you' }))
+    .getAllByRole('link').map(link => link.getAttribute('href'));
+  await waitFor(() => expect(links()).toEqual(['/fertilizers?product=2', '/fertilizers?product=1']));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Neem' }));
+  expect(links()).toEqual(['/fertilizers?product=1']);
+  fireEvent.change(screen.getByLabelText('Farm location'), { target: { value: '1' } });
+  expect(screen.queryByText('Suggested for you')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '− Neem' }));
+  expect(links()).toEqual(['/fertilizers?product=2']);
+});
+
+test('product details, favourites and browsing suggestions respect local stock', async () => {
+  window.history.replaceState({}, '', '/fertilizers');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/products') return json(['Vermicompost', 'Organic manure'].map((name, index) => ({
+      id: index + 1, name: [name], shop: 'Demo', kind: 'fertilizer', pack: '5 kg', price: 180
+    })));
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('link', { name: /Vermicompost/ }));
+  expect(screen.getByText(/Worm compost/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Add Vermicompost' }));
+  fireEvent.click(screen.getByRole('button', { name: '+ Vermicompost' }));
+  expect(screen.getByText(/Subtotal:.*360/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '− Vermicompost' }));
+  fireEvent.click(screen.getByRole('button', { name: '− Vermicompost' }));
+  expect(screen.queryByText(/Subtotal:/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Favourites: Vermicompost' }));
+  expect(await screen.findByText('Suggested for you')).toBeInTheDocument();
+  expect(global.fetch).not.toHaveBeenCalledWith('/api/recent-purchases', expect.anything());
+  fireEvent.click(screen.getByRole('link', { name: 'All products' }));
+  expect(screen.getByText('Recently viewed')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Favourites (1)' }));
+  expect(screen.queryByText('Organic manure')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Farm location'), { target: { value: '1' } });
+  expect(screen.queryByText('Vermicompost')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Favourites (0)' })).toBeInTheDocument();
+});
+
+test('removing a whole cart line clears its quantity and offers a way back to shopping', async () => {
+  window.history.replaceState({}, '', '/cart');
+  sessionStorage.setItem('farmCart', JSON.stringify({ 1: 3 }));
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/products') return json([{ id: 1, name: ['Compost'], pack: '5 kg', price: 180, kind: 'fertilizer', shop: 'Demo' }]);
+    throw new Error(url);
+  });
+  render(<App />);
+  expect(await screen.findByText(/Total:.*540/)).toBeInTheDocument();
+  expect(screen.getByText(/180 × 3/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '− Compost' }));
+  expect(screen.getByText(/180 × 2/)).toBeInTheDocument();
+  expect(screen.getByText(/Total:.*360/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Compost' }));
+  expect(screen.getByRole('link', { name: 'Browse products' })).toHaveAttribute('href', '/fertilizers');
+  expect(screen.getByRole('link', { name: 'Cart (0)' })).toBeInTheDocument();
+});
+
+test('shop suggestions lead to cart, test checkout and order history', async () => {
+  window.history.replaceState({}, '', '/fertilizers');
+  const product = { id: 1, shop: 'Demo', kind: 'pesticide', name: ['Neem oil'], price: 245, pack: '500 ml' };
+  const order = { id: 3, address: 'Test farm', pin: '636001', items: [{ ...product, quantity: 2 }], total: 490, createdAt: Date.now() };
+  global.fetch = jest.fn(async (url, options) => {
+    if (url === '/api/session') return json({ user: { id: 8, name: 'Test', state: 'Tamil Nadu', district: 'Salem' }, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/products') return json([product]);
+    if (url === '/api/favourites') return json([]);
+    if (url === '/api/recent-purchases') return json([]);
+    if (url === '/api/orders') return json(options.method === 'POST' ? order : [order]);
+    if (url === '/api/orders/3/cancel' && options.method === 'POST') {
+      order.cancelledAt = Date.now();
+      return json({ id: order.id, cancelledAt: order.cancelledAt });
+    }
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'nee' } });
+  fireEvent.click(await screen.findByRole('option', { name: /Neem oil/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Neem oil' }));
+  fireEvent.click(screen.getByRole('button', { name: '+ Neem oil' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Cart (2)' }));
+  await screen.findByLabelText('Delivery address');
+  fireEvent.change(screen.getByLabelText('Farm location'), { target: { value: '1' } });
+  expect(screen.getByText('Unavailable here')).toBeInTheDocument();
+  expect(screen.getByText('Change district or remove: Neem oil')).toBeInTheDocument();
+  expect(screen.queryByText('Place test order')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Farm location'), { target: { value: '0' } });
+  fireEvent.change(await screen.findByLabelText('Delivery address'), { target: { value: order.address } });
+  fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: order.pin } });
+  fireEvent.click(screen.getByRole('button', { name: 'Place test order' }));
+  expect(await screen.findByText('Test order saved')).toBeInTheDocument();
+  expect(screen.getByText(/Neem oil · 500 ml × 2/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Cart (0)' })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Cancel test order'));
+  fireEvent.click(screen.getByText('Keep order'));
+  expect(order.cancelledAt).toBeUndefined();
+  fireEvent.click(screen.getByText('Cancel test order'));
+  fireEvent.click(screen.getByText('Confirm cancellation'));
+  expect(await screen.findByText(/Test order cancelled/)).toBeInTheDocument();
+  expect(screen.queryByText('Test order saved')).not.toBeInTheDocument();
+  expect(screen.queryByText('Cancel test order')).not.toBeInTheDocument();
+});
+
+test('tool illustrations do not advertise prices without an operator', async () => {
+  window.history.replaceState({}, '', '/tools');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ mode: 'local', user: null });
+    if (url.startsWith('/api/listings?')) return json([]);
+    throw new Error(url);
+  });
+  render(<App />);
+  expect(await screen.findByText('No matching listings yet.')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Browse by tool'));
+  expect(screen.getByRole('img', { name: 'Tractor cultivation' })).toBeInTheDocument();
+  const tractor = screen.getByRole('button', { name: /Tractor cultivation/ });
+  expect(tractor).toHaveTextContent('No matching rate');
+  expect(tractor).not.toHaveTextContent('₹');
+  expect(screen.getByText('Tamil Nadu · Government hire rates')).toBeInTheDocument();
+  expect(screen.getByText('₹500 / hour')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Request service' })).toBeNull();
+});
+
+test('operator publishes a tool-specific service rate instead of a daily price', async () => {
+  window.history.replaceState({}, '', '/tools');
+  const listings = [];
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ mode: 'local', user: { id: 1, name: 'Operator', state: 'Tamil Nadu', district: 'Salem' } });
+    if (url === '/api/bookings' || url.startsWith('/api/listings?')) return json([]);
+    if (url === '/api/listings') {
+      listings.push(JSON.parse(options.body));
+      return json({ id: 5, operatorRegisteredAt: Date.now() });
+    }
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Offer a service' }));
+  fireEvent.change(screen.getByLabelText('Service name'), { target: { value: 'Ploughing' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Tool or attachment' }), { target: { value: 'chisel' } });
+  expect(screen.getByLabelText('₹ per acre including operator')).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Charge by' }), { target: { value: 'hour' } });
+  fireEvent.change(screen.getByLabelText('₹ per hour including operator'), { target: { value: '950' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Publish listing' }));
+  expect(listings).toHaveLength(0);
+  fireEvent.click(screen.getByLabelText(/Register me as an operator/));
+  fireEvent.click(screen.getByRole('button', { name: 'Publish listing' }));
+  expect(await screen.findByText('Listing published.')).toBeInTheDocument();
+  expect(listings[0]).toMatchObject({ kind: 'equipment', machine: 'chisel', unit: 'hour', operatorConsent: true, price: 950, title: 'Ploughing' });
+  fireEvent.click(screen.getByRole('button', { name: 'Offer a service' }));
+  expect(screen.queryByLabelText(/Register me as an operator/)).toBeNull();
+});
+
+test.each([['acre', 'Area in acres', 'acres'], ['hour', 'Hours needed', 'hours']])('farmer previews a fractional %s job and submits the field and preferred date', async (unit, label, field) => {
+  window.history.replaceState({}, '', '/tools');
+  const requests = [];
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ mode: 'local', user: { id: 2, name: 'Farmer' } });
+    if (url.startsWith('/api/listings?')) return json([{ id: 5, kind: 'equipment', ownerId: 1, machine: 'tractor', title: 'Ploughing', price: 800.02, unit }]);
+    if (url === '/api/bookings') {
+      if (options.method === 'POST') requests.push(JSON.parse(options.body));
+      return json([]);
+    }
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Request service' }));
+  fireEvent.change(screen.getByLabelText(label), { target: { value: '1.25' } });
+  expect(screen.getByText('Total: ₹1,000.03')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Farm location or village'), { target: { value: 'East field' } });
+  fireEvent.change(screen.getByLabelText('Preferred date'), { target: { value: '2099-04-03' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
+  expect(await screen.findByText(/Waiting for operator approval/)).toBeInTheDocument();
+  expect(requests).toEqual([{ listingId: 5, startDate: '2099-04-03', [field]: 1.25, location: 'East field' }]);
+});
+
+test('Telangana distinguishes saved reports from missing district prices', async () => {
+  window.history.replaceState({}, '', '/marketplace');
+  const places = ['Khammam', 'Siddipet'].map(district => ({ state: 'Telangana', district, stock: [] }));
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(places);
+    if (url === '/api/session') return json({ mode: 'local', user: { id: 2, name: 'Farmer', ...places[0] } });
+    if (url.startsWith('/api/listings?')) return json([]);
+    if (url === '/api/prices/states') return json({ states: ['Telangana'], source: 'AGMARKNET' });
+    if (url === '/api/prices?state=Telangana') return json({ cachedAt: Date.now(), records: [
+      { district: 'Siddipet', commodity: 'Maize', modal: 2100, market: 'A', date: '01/01/2025' }
+    ] });
+    throw new Error(url);
+  });
+  render(<App />);
+  expect(await screen.findByText('District coverage: 1/2')).toBeInTheDocument();
+  expect(screen.getByText(/Source unavailable. Saved data/)).toBeInTheDocument();
+  expect(screen.getByText(/Earlier report/)).toBeInTheDocument();
+  const district = screen.getByText('Khammam · No report').closest('select');
+  fireEvent.change(district, { target: { value: 'Khammam' } });
+  expect(screen.getByText(/Khammam · No reports/)).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Maize' })).not.toBeInTheDocument();
+});
+
+test('guest operator registration returns to the service form after sign-in', async () => {
+  window.history.replaceState({}, '', '/tools');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ mode: 'local', user: null });
+    if (url === '/api/auth/code') return json({ id: 'challenge' });
+    if (url === '/api/auth/verify') return json({ id: 1, name: 'Operator', state: 'Tamil Nadu', district: 'Salem' });
+    if (url.startsWith('/api/listings?') || url === '/api/bookings') return json([]);
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('link', { name: /Offer a service/ }));
+  fireEvent.change(await screen.findByLabelText(/Mobile number/), { target: { value: '9000000000' } });
+  fireEvent.click(screen.getByText('Send code'));
+  fireEvent.change(await screen.findByLabelText('Six-digit code'), { target: { value: '123456' } });
+  fireEvent.click(screen.getByText('Verify code'));
+  expect(await screen.findByLabelText('Service name')).toBeInTheDocument();
+  expect(screen.getByText('Operator checklist')).toBeInTheDocument();
+});
+
+test('mandi starts statewide even when the saved district has reports', async () => {
+  window.history.replaceState({}, '', '/marketplace');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ mode: 'local', user: { id: 2, name: 'Farmer', district: 'Salem', state: 'Tamil Nadu' } });
+    if (url.startsWith('/api/listings?')) return json([]);
+    if (url === '/api/prices/states') return json({ states: ['Tamil Nadu'], source: 'AGMARKNET' });
+    if (url === '/api/prices?state=Tamil+Nadu') return json({ records: [
+      { district: 'Salem', commodity: 'Cotton', modal: 5000, market: 'A' },
+      { district: 'Erode', commodity: 'Maize', modal: 2100, market: 'B' }
+    ] });
+    throw new Error(url);
+  });
+  render(<App />);
+  await screen.findByRole('heading', { name: 'Maize' });
+  const mandi = screen.getByRole('region', { name: 'Mandi prices' });
+  expect(within(mandi).getByRole('heading', { name: 'Cotton' })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Commodity' }), { target: { value: 'Maize' } });
+  expect(within(mandi).queryByRole('heading', { name: 'Cotton' })).not.toBeInTheDocument();
+  expect(within(mandi).getByRole('heading', { name: 'Maize' })).toBeInTheDocument();
+  expect(within(mandi).getByRole('img', { name: 'Maize · Illustration' })).toBeInTheDocument();
+  expect(within(mandi).getByText('₹2,100')).toBeInTheDocument();
+  expect(within(mandi).queryByRole('link')).not.toBeInTheDocument();
+});
+
+test('daily mandi cards refresh prices without clearing crop and district filters', async () => {
+  window.history.replaceState({}, '', '/marketplace');
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  let modal = 2100;
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ mode: 'local', user: { id: 2, state: 'Tamil Nadu', district: 'Salem' } });
+    if (url.startsWith('/api/listings?')) return json([]);
+    if (url === '/api/prices/states') return json({ states: ['Tamil Nadu'], configured: true });
+    if (url === '/api/prices?state=Tamil+Nadu') return json({ fetchedAt: Date.now(), records: [
+      { district: 'Salem', commodity: 'Maize', modal, min: 1800, max: 2500, market: 'Salem mandi', date: today },
+      { district: 'Erode', commodity: 'Cotton', modal: 5000, market: 'Erode mandi', date: '01/01/2025' }
+    ] });
+    throw new Error(url);
+  });
+  render(<App />);
+  await screen.findByText('Reported today');
+  const mandi = screen.getByRole('region', { name: 'Mandi prices' });
+  expect(within(mandi).getByText(/Earlier report/)).toBeInTheDocument();
+  expect(within(mandi).getByText(/Min–Max/)).toHaveTextContent('₹1,800–₹2,500');
+  fireEvent.change(within(mandi).getByRole('combobox', { name: 'District' }), { target: { value: 'Salem' } });
+  fireEvent.change(within(mandi).getByRole('combobox', { name: 'Commodity' }), { target: { value: 'Maize' } });
+  modal = 2300;
+  fireEvent.click(within(mandi).getByRole('button', { name: 'Refresh prices' }));
+  expect(await within(mandi).findByText('₹2,300')).toBeInTheDocument();
+  expect(within(mandi).getByRole('combobox', { name: 'District' })).toHaveValue('Salem');
+  expect(within(mandi).getByRole('combobox', { name: 'Commodity' })).toHaveValue('Maize');
+  expect(within(mandi).queryByRole('heading', { name: 'Cotton' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'te' } });
+  expect(within(mandi).getByRole('combobox', { name: 'జిల్లా' })).toHaveDisplayValue('సేలం');
+  expect(within(mandi).getByRole('combobox', { name: 'పంట' })).toHaveValue('Maize');
+  expect(within(mandi).getByRole('heading', { name: 'మొక్కజొన్న (Maize)' })).toBeVisible();
+});
+
+test('unconfigured daily feed explains setup without showing mirror or sample prices', async () => {
+  window.history.replaceState({}, '', '/marketplace');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ mode: 'local', user: { id: 2, state: 'Tamil Nadu', district: 'Salem' } });
+    if (url.startsWith('/api/listings?')) return json([]);
+    if (url === '/api/prices/states') return json({ states: ['Tamil Nadu'], configured: false });
+    throw new Error(url);
+  });
+  render(<App />);
+  await screen.findByText(/Daily prices are not connected yet/);
+  const mandi = screen.getByRole('region', { name: 'Mandi prices' });
+  expect(within(mandi).getByRole('alert')).toHaveTextContent('DATA_GOV_IN_API_KEY');
+  expect(within(mandi).getByRole('combobox', { name: 'State' })).toBeDisabled();
+  expect(within(mandi).queryByRole('link')).not.toBeInTheDocument();
+  expect(within(mandi).queryByRole('article')).not.toBeInTheDocument();
+  expect(global.fetch.mock.calls.some(([url]) => url.startsWith('/api/prices?'))).toBe(false);
+});
+
+test('crop picker separates seller photos from illustrations and filters active listings', async () => {
+  window.history.replaceState({}, '', '/marketplace');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/prices/states') return json({ states: [] });
+    if (url.startsWith('/api/listings?')) return json([
+      { id: 1, kind: 'crop', title: 'White cotton', crop: 'cotton', price: 20, hasPhoto: 1 },
+      { id: 2, kind: 'crop', title: 'Fresh chillies', crop: 'chilli', price: 25 }
+    ]);
+    throw new Error(url);
+  });
+  render(<App />);
+  expect(await screen.findByAltText('White cotton')).toHaveAttribute('src', '/api/listings/1/photo');
+  expect(screen.getByText('Chilli · Illustration')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Chilli' }));
+  expect(screen.queryByAltText('White cotton')).toBeNull();
+  expect(screen.getByRole('img', { name: 'Fresh chillies' })).toBeInTheDocument();
+});
+
+test('marketplace uses stored listings and exposes seller contact on request', async () => {
+  window.history.replaceState({}, '', '/marketplace');
+  const user = { id: 2, name: 'Buyer', district: 'Salem', state: 'Tamil Nadu' };
+  const listing = {
+    id: 42, kind: 'crop', title: 'Fresh onions', ownerId: 1, ownerName: 'Test Grower',
+    district: 'Salem', state: 'Tamil Nadu', description: '', quantity: '100', price: 32, unit: 'kg'
+  };
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/prices/states') return json({ states: ['Tamil Nadu'], source: 'AGMARKNET' });
+    if (url === '/api/prices?state=Tamil+Nadu') return json({ records: [
+      { commodity: 'Onion', modal: 2500, min: 2000, max: 2700, district: 'Erode', state: 'Tamil Nadu', date: '2026-12-20' }
+    ] });
+    if (url === '/api/session') return json({ mode: 'local', user });
+    if (url.startsWith('/api/listings?')) return json([listing]);
+    if (url === '/api/listings/42/contact') return json({ name: 'Test Grower', phone: '+919000000001' });
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  render(<App />);
+  expect(await screen.findByText('Fresh onions')).toBeInTheDocument();
+  expect(await screen.findByText(/No local reports/)).toBeInTheDocument();
+  expect(screen.getByText('Min–Max: ₹2,000–₹2,700')).toBeInTheDocument();
+  expect(screen.getByText(/2026-12-20/)).toBeInTheDocument();
+  expect(screen.queryByText('+919000000001')).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: /Contact seller/i }));
+  expect(await screen.findByText(/\+919000000001/)).toBeInTheDocument();
+});
+
+test('voice chat waits for Send, reads Gemini replies and stops audio and recording on close', async () => {
+  window.history.replaceState({}, '', '/');
+  const speech = { start: jest.fn(), stop: jest.fn(), abort: jest.fn() };
+  const synth = { speak: jest.fn(), cancel: jest.fn() };
+  window.SpeechRecognition = jest.fn(() => speech);
+  window.speechSynthesis = synth;
+  window.SpeechSynthesisUtterance = jest.fn(text => ({ text }));
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ mode: 'local', user: { id: 4 }, aiConfigured: true, aiProvider: 'Gemini' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/notifications') return json([]);
+    if (url === '/api/chat') return json({ reply: 'మట్టి తేమను చూడండి.' });
+    throw new Error(url);
+  });
+  try {
+    render(<App />);
+    await screen.findByRole('link', { name: 'Profile' });
+    const dialog = document.querySelector('dialog');
+    dialog.showModal = () => dialog.setAttribute('open', '');
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'te' } });
+    fireEvent.click(screen.getByLabelText('వ్యవసాయ చాట్ తెరవండి'));
+    fireEvent.click(screen.getByLabelText('సమాధానాలు చదివి వినిపించండి'));
+    fireEvent.click(screen.getByText('మాట్లాడండి'));
+    expect(speech.lang).toBe('te-IN');
+    act(() => {
+      speech.onresult({ results: [[{ transcript: 'నీరు ఎప్పుడు?' }]] });
+      speech.onend();
+    });
+    expect(screen.getByLabelText('వ్యవసాయ ప్రశ్న అడగండి')).toHaveValue('నీరు ఎప్పుడు?');
+    expect(global.fetch).not.toHaveBeenCalledWith('/api/chat', expect.anything());
+    fireEvent.click(screen.getByText('పంపండి'));
+    await waitFor(() => expect(synth.speak).toHaveBeenCalledWith(expect.objectContaining({ lang: 'te-IN', text: 'మట్టి తేమను చూడండి.' })));
+    fireEvent.click(screen.getByText('చదవడం ఆపండి'));
+    expect(synth.cancel).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText('వినండి'));
+    fireEvent(dialog, new Event('close'));
+    expect(synth.cancel).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByText('మాట్లాడండి'));
+    fireEvent(dialog, new Event('close'));
+    expect(speech.abort).toHaveBeenCalled();
+    expect(speech.onresult).toBeNull();
+  } finally {
+    delete window.SpeechRecognition;
+    delete window.speechSynthesis;
+    delete window.SpeechSynthesisUtterance;
+  }
+});
+
+test('blocked microphone leaves the chat draft available for typing', async () => {
+  window.history.replaceState({}, '', '/');
+  const speech = { start: jest.fn(), abort: jest.fn() };
+  window.SpeechRecognition = jest.fn(() => speech);
+  try {
+    render(<App />);
+    const dialog = document.querySelector('dialog');
+    dialog.showModal = () => dialog.setAttribute('open', '');
+    fireEvent.click(screen.getByLabelText('Open farm chat'));
+    const draft = await screen.findByLabelText('Ask a farming question');
+    fireEvent.change(draft, { target: { value: 'PM-Kisan' } });
+    fireEvent.click(screen.getByText('Speak'));
+    act(() => {
+      speech.onerror({ error: 'not-allowed' });
+      speech.onend();
+    });
+    expect(screen.getByText(/Microphone access blocked/)).toBeVisible();
+    expect(draft).toHaveValue('PM-Kisan');
+    expect(draft).not.toHaveAttribute('readonly');
+    fireEvent.click(screen.getByText('Send'));
+    await waitFor(() => expect(screen.getByRole('log')).toHaveTextContent('Guide: PM-Kisan'));
+  } finally {
+    delete window.SpeechRecognition;
+  }
+});
+
+test('voice search follows the selected language and updates results', async () => {
+  const speech = { start: jest.fn(), abort: jest.fn() };
+  window.SpeechRecognition = jest.fn(() => speech);
+  try {
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'ta' } });
+    fireEvent.click(screen.getByRole('button', { name: 'குரல் தேடல்' }));
+    expect(speech.lang).toBe('ta-IN');
+    await waitFor(() => expect(speech.start).toHaveBeenCalled());
+    act(() => speech.onresult({ results: [[{ transcript: 'நெல்' }]] }));
+    expect(screen.getByRole('searchbox')).toHaveValue('நெல்');
+    expect(screen.getByRole('heading', { name: 'நெல்' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'பருத்தி' })).not.toBeInTheDocument();
+  } finally {
+    delete window.SpeechRecognition;
+  }
+});

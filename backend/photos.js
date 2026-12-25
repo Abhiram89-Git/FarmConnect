@@ -1,0 +1,27 @@
+const sharp = require('sharp');
+const { fail } = require('./account');
+
+async function preparePhoto(req, res, next) {
+  const { photo } = req.body;
+  if (photo === undefined || photo === null) return next();
+  if (typeof photo !== 'string' || photo.length > 2800000) fail(400, 'Choose a smaller photo.');
+  const image = sharp(Buffer.from(photo, 'base64'), { limitInputPixels: 16000000, failOn: 'warning' });
+  try {
+    const { format, pages } = await image.metadata();
+    if (['jpeg', 'png', 'webp'].includes(format) && !(pages > 1)) {
+      req.body.photo = await image.rotate().resize(960, 960, { fit: 'inside', withoutEnlargement: true })
+        .flatten({ background: 'white' }).jpeg({ quality: 82 }).toBuffer();
+      return next();
+    }
+  } catch (error) {
+    console.warn('Photo processing failed:', error.code || error.name);
+  }
+  fail(400, 'Choose a valid still JPEG, PNG or WebP photo up to 16 megapixels.');
+}
+
+function sendPhoto(res, row) {
+  if (!row?.photo) fail(404, 'Photo unavailable.');
+  res.type('image/jpeg').send(Buffer.from(row.photo));
+}
+
+module.exports = { photoUpload: [require('express').json({ limit: '3mb' }), preparePhoto], sendPhoto };

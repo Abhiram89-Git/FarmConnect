@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: farmconnect-test-api
+    runtime: node
+    region: singapore
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/ready
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: "0.0.0.0"
+      - key: DB_ENGINE
+        value: postgres
+      - key: POSTGRES_CA_FILE
+        value: ./prod-ca-2021.crt
+      - key: POSTGRES_URL
+        sync: false
+      - key: DEALER_COD_ENABLED
+        value: "false"

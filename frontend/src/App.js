@@ -1,0 +1,130 @@
+import { useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, NavLink, Routes, Route, useLocation } from 'react-router-dom'
+import { CircleUserRound, House, Leaf, MapPin, ShoppingCart, Sprout, Store, Tractor } from 'lucide-react'
+import Account from './Account'
+import { NotificationBell, Notifications, useNotifications } from './Notifications'
+import Dealer, { DealerProfile } from './components/Home/Dealer'
+import { FarmProvider, languages, useFarm } from './Farm'
+import { placeName } from './placeNames'
+import Home from './components/Home'
+import Plants from './components/Plants'
+import { Cart, Catalog, Orders, useCart } from './components/Home/Shop'
+import MarketPlace from './components/MarketPlace'
+import Tools from './components/Tools'
+import Irrigation from './components/Irrigation'
+import Crops from './components/Crops'
+import './App.css'
+
+function LocationPicker() {
+  const { t, user, area, areas, selectArea, mode } = useFarm()
+  const label = t('Farm location', 'பண்ணை இடம்', 'పొలం ప్రాంతం', 'खेत का स्थान')
+  const index = areas.indexOf(area)
+  return <div className="farm-location">
+    <MapPin size={18} aria-hidden="true" />
+    <select aria-label={label} disabled={mode === 'loading'} value={index < 0 ? '' : index}
+      onChange={event => selectArea(areas[event.target.value])}>
+      <option value="">{user?.district ? `${placeName(user.district, t)}, ${placeName(user.state, t)} · ${t('Profile','சுயவிவரம்','ప్రొఫైల్','प्रोफ़ाइल')}` : t('Choose district','மாவட்டம் தேர்வு','జిల్లా ఎంచుకోండి','ज़िला चुनें')}</option>
+      {areas.map(({ state, district }, i) => <option key={`${state}-${district}`} value={i}>{placeName(district, t)}, {placeName(state, t)}</option>)}
+    </select>
+  </div>
+}
+
+function AppLayout() {
+  const { user, lang, setLang, t } = useFarm()
+  const cart = useCart()
+  const feed = useNotifications(user?.id)
+  const notifications = t('Notifications','அறிவிப்புகள்','నోటిఫికేషన్లు','सूचनाएँ')
+  const [largeText, setLargeText] = useState(() => localStorage.getItem('farmLargeText') === 'true')
+  const textLabel = t('Large text','பெரிய எழுத்து','పెద్ద అక్షరాలు','बड़े अक्षर')
+  const pages = [
+    { path: '/', label: t('Home','முகப்பு','హోమ్','होम'), icon: House },
+    { path: '/fertilizers', label: t('Fertilizers','உரங்கள்','ఎరువులు','उर्वरक'), icon: Leaf },
+    { path: '/marketplace', label: t('Buy/Sell Crops','பயிர் சந்தை','పంట మార్కెట్','फ़सल बाज़ार'), icon: Store },
+    { path: '/tools', label: t('Tools','கருவிகள்','పరికరాలు','औज़ार'), icon: Tractor }
+  ]
+  const guides = {
+    '/plants': t('Seeds and supplies','விதைகள் மற்றும் உரங்கள்','విత్తనాలు, ఎరువులు','बीज और खाद'),
+    '/irrigation': t('Community','சமூகம்','సమాజం','समुदाय'),
+    '/crops': t('Crop guide','பயிர் வழிகாட்டி','పంటల గైడ్','फ़सल गाइड')
+  }
+  const { pathname, search } = useLocation()
+  const accountLabel = user ? t('Profile','சுயவிவரம்','ప్రొఫైల్','प्रोफ़ाइल') : t('Sign in','உள்நுழை','లాగిన్','लॉग इन')
+  const cartLabel = t('Cart','கூடை','కార్ట్','कार्ट')
+  const secondary = { '/notifications': notifications, '/cart': cartLabel, '/orders': t('Orders','ஆர்டர்கள்','ఆర్డర్లు','ऑर्डर'), '/dealer': t('Dealer dashboard','விற்பனையாளர் பகுதி','డీలర్ విభాగం','विक्रेता पैनल') }
+  const title = pathname.startsWith('/dealers/') ? t('Dealer profile','கடை விவரங்கள்','డీలర్ వివరాలు','विक्रेता परिचय')
+    : pages.find(page => page.path === pathname)?.label || guides[pathname] || secondary[pathname] || accountLabel
+
+  useEffect(() => {
+    document.body.classList.toggle('dark-mode', localStorage.getItem('darkMode') === 'true')
+  }, [])
+
+  useEffect(() => {
+    document.title = `${title} | FarmConnect`
+  }, [title])
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname, search])
+
+  return (
+    <div className={`farm-app${largeText ? ' large-text' : ''}`}>
+      <a className="skip-link" href="#main-content">{t('Skip to content','உள்ளடக்கம்','విషయానికి వెళ్లండి','सामग्री पर जाएँ')}</a>
+      <header className="site-header">
+        <div className="site-header-inner">
+          <NavLink to="/" className="site-brand" aria-label={`FarmConnect ${pages[0].label}`}>
+            <span className="brand-mark"><Sprout size={25} aria-hidden="true" /></span>
+            <span>Farm<span className="brand-accent">Connect</span></span>
+          </NavLink>
+          <nav className="site-navigation" aria-label={t('Main navigation','முதன்மை வழிசெலுத்தல்','ప్రధాన మెనూ','मुख्य मेन्यू')}>
+            {pages.map(({ path, icon: Icon, label }) => (
+              <NavLink key={path} to={path} end={path === '/'} className={({ isActive }) => `site-nav-link${isActive ? ' is-active' : ''}`}>
+                <Icon size={19} aria-hidden="true" />
+                <span>{label}</span>
+              </NavLink>
+            ))}
+          </nav>
+          <div className="account-links">
+            <button className="text-size" aria-label={textLabel} title={textLabel} aria-pressed={largeText} onClick={() => {
+              localStorage.setItem('farmLargeText', String(!largeText))
+              setLargeText(!largeText)
+            }}>{largeText ? 'A−' : 'A+'}</button>
+            <select aria-label={t('Language','மொழி','భాష','भाषा')} value={lang} onChange={event => setLang(event.target.value)}>
+              {Object.entries(languages).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
+            </select>
+            {user && <NotificationBell feed={feed} title={notifications} />}
+            <NavLink to="/cart" aria-label={`${cartLabel} (${cart.count})`} title={cartLabel}><ShoppingCart size={20} />{cart.count > 0 && <b>{cart.count}</b>}</NavLink>
+            <NavLink to="/account" aria-label={accountLabel} title={accountLabel}><CircleUserRound size={22} /><span>{accountLabel}</span></NavLink>
+          </div>
+        </div>
+      </header>
+      <main id="main-content" className="site-main" tabIndex={-1}>
+        {['/', '/fertilizers', '/marketplace', '/tools', '/cart'].includes(pathname) && <LocationPicker />}
+        {guides[pathname] && (
+          <div className="page-intro">
+            <h1>{title}</h1>
+            {pathname === '/irrigation' && <p>{t('Sample community feed. New posts last until you leave this page.', 'மாதிரி பதிவுகள். இந்தப் பக்கத்தை விட்டு வெளியேறும்போது புதிய பதிவுகள் மறையும்.', 'నమూనా ఫీడ్. ఈ పేజీ వదిలితే కొత్త పోస్ట్‌లు పోతాయి.', 'नमूना फ़ीड। पेज छोड़ने पर नई पोस्ट हट जाएँगी।')}</p>}
+          </div>
+        )}
+        <Routes>
+          <Route path="/" element={<Home guides={guides} />} />
+          <Route path="/fertilizers" element={<Catalog cart={cart} />} />
+          <Route path="/cart" element={<Cart cart={cart} />} />
+          <Route path="/orders" element={<Orders />} />
+          <Route path="/notifications" element={user ? <Notifications key={user.id} feed={feed} title={notifications} /> : <Account />} />
+          <Route path="/more" element={<Navigate to={`/${search}`} replace />} />
+          <Route path="/account" element={<Account />} />
+          <Route path="/dealer" element={<Dealer key={user?.id} />} />
+          <Route path="/dealers/:id" element={<DealerProfile />} />
+          <Route path="/plants" element={<Plants />} />
+          <Route path="/marketplace" element={<MarketPlace />} />
+          <Route path="/tools" element={<Tools />} />
+          <Route path="/irrigation" element={<Irrigation />} />
+          <Route path="/crops" element={<Crops initialQuery={new URLSearchParams(search).get('q')} />} />
+        </Routes>
+      </main>
+    </div>
+  )
+}
+
+const App = () => <BrowserRouter><FarmProvider><AppLayout /></FarmProvider></BrowserRouter>
+
+export default App

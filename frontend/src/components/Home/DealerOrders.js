@@ -1,0 +1,118 @@
+import { useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { api, useFarm } from '../../Farm'
+import { Call, Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
+
+export function BuyNow({ item, pin }) {
+  const { t, lang } = useFarm()
+  const navigate = useNavigate()
+  const [quantity, setQuantity] = useState('1')
+  const requestId = useRef(null)
+  const { busy, error, run } = useAction()
+  function submit(event) {
+    event.preventDefault()
+    if (!event.currentTarget.reportValidity()) return
+    const data = new FormData(event.currentTarget)
+    run(async () => {
+      if (!requestId.current) requestId.current = crypto.randomUUID()
+      const { id } = await api('/dealer-orders', { method: 'POST', body: {
+        productId: item.id, dealerId: item.dealerId, name: item.name, pack: item.pack, price: item.price,
+        requestId: requestId.current, pin, quantity: Number(quantity), address: data.get('address'), consent: data.has('consent')
+      } })
+      navigate('/orders', { state: { dealerOrder: id } })
+    })
+  }
+  return <details className="dealer-add">
+    <summary>{t('Buy now · Cash on delivery','இப்போது வாங்கு · பெறும்போது பணம்','ఇప్పుడే కొనండి · డెలివరీపై నగదు','अभी खरीदें · डिलीवरी पर नकद')}</summary>
+    <form className="trade-stack" onSubmit={submit}>
+      <strong>{item.shop} · {item.name} · {item.pack} · PIN {pin}</strong>
+      <label>{t('Packs','பொதிகள்','ప్యాక్‌లు','पैक')}
+        <input type="number" min="1" max={Math.min(99, item.quantity)} required value={quantity} onChange={e => setQuantity(e.target.value)} />
+      </label>
+      <label>{t('Delivery address','விநியோக முகவரி','డెలివరీ చిరునామా','डिलीवरी पता')}
+        <textarea name="address" required maxLength={240} autoComplete="street-address" />
+      </label>
+      <label className="trade-check"><input type="checkbox" required name="consent" />
+        {t('Share my phone and address with this dealer for delivery.', 'விநியோகத்திற்கு என் தொலைபேசி எண்ணையும் முகவரியையும் இந்த விற்பனையாளரிடம் பகிரவும்.', 'డెలివరీ కోసం నా ఫోన్, చిరునామా ఈ డీలర్‌కు ఇవ్వండి.', 'डिलीवरी के लिए इस विक्रेता को मेरा फ़ोन और पता दें।')}
+      </label>
+      <small>{t('Real order. No extra fees. Cancel before dispatch.', 'உண்மையான ஆர்டர். கூடுதல் கட்டணம் இல்லை. அனுப்பும் முன் ரத்து செய்யலாம்.', 'నిజమైన ఆర్డర్. అదనపు రుసుము లేదు. పంపే ముందు రద్దు చేయవచ్చు.', 'वास्तविक ऑर्डर। कोई अतिरिक्त शुल्क नहीं। भेजने से पहले रद्द कर सकते हैं।')}</small>
+      <Failure error={error} />
+      <button className="trade-button trade-primary" disabled={busy}>
+        {t('Place COD order','ஆர்டர் செய்','ఆర్డర్ చేయండి','ऑर्डर करें')} · {rupees(item.price * Number(quantity), lang)}
+      </button>
+    </form>
+  </details>
+}
+
+function Delivery({ order, seller, active, refresh, placed }) {
+  const { t, lang } = useFarm()
+  const { busy, error, run } = useAction()
+  const [decision, setDecision] = useState('')
+  const stages = {
+    placed: t('Order placed','ஆர்டர் செய்யப்பட்டது','ఆర్డర్ చేశారు','ऑर्डर दिया गया'),
+    confirmed: t('Confirmed','உறுதி செய்யப்பட்டது','నిర్ధారించారు','पुष्टि हुई'),
+    dispatched: t('Dispatched','அனுப்பப்பட்டது','పంపారు','भेजा गया'),
+    delivered: t('Delivered','வழங்கப்பட்டது','అందించారు','पहुँचाया गया'),
+    cancelled: t('Cancelled','ரத்தானது','రద్దైంది','रद्द किया गया')
+  }
+  const actions = {
+    confirmed: t('Confirm order','ஆர்டரை உறுதிசெய்','ఆర్డర్ నిర్ధారించండి','ऑर्डर स्वीकारें'),
+    dispatched: t('Mark dispatched','அனுப்பியதாகக் குறி','పంపినట్లు గుర్తించండి','भेजा गया दर्ज करें'),
+    delivered: t('Mark delivered','வழங்கியதாகக் குறி','అందించినట్లు గుర్తించండి','डिलीवरी दर्ज करें'),
+    cancelled: t('Cancel order','ஆர்டரை ரத்து செய்','ఆర్డర్ రద్దు చేయండి','ऑर्डर रद्द करें')
+  }
+  const next = { placed: 'confirmed', confirmed: 'dispatched', dispatched: 'delivered' }[order.status]
+  function update() {
+    run(async () => {
+      await api(`/dealer-orders/${order.id}`, { method: 'PATCH', body: { status: decision } })
+      refresh()
+    })
+  }
+  return <article className="trade-panel trade-stack delivery-card">
+    <h3>#{order.id} · {order.shop}</h3>
+    <strong>{order.name} · {order.pack} × {order.quantity}</strong>
+    <span>{t('Cash on delivery','பெறும்போது பணம்','డెలివరీపై నగదు','डिलीवरी पर नकद')} · {rupees(order.total, lang)}</span>
+    {order.address && <p>{order.address} · {order.pin}</p>}
+    {order.phone && <Call name={t('Call buyer','வாங்குபவரை அழை','కొనుగోలుదారుకు కాల్','खरीदार को कॉल करें')} phone={order.phone} />}
+    <ol className="delivery-timeline">
+      {Object.entries(stages).map(([key, label]) => {
+        const time = order[`${key}At`]
+        return time && <li key={key} aria-current={order.status === key ? 'step' : undefined}>
+          <span role={placed && order.status === key ? 'status' : undefined}>{label}</span>
+          <small>{new Date(time).toLocaleString(`${lang}-IN`)}</small>
+        </li>
+      })}
+    </ol>
+    {decision ? <div className="trade-row">
+      <strong>{actions[decision]} #{order.id}?</strong>
+      <button className="trade-button" disabled={busy} onClick={() => setDecision('')}>{t('Go back','திரும்பு','వెనక్కి','वापस')}</button>
+      <button className="trade-button trade-primary" disabled={busy} onClick={update}>{t('Confirm','உறுதிசெய்','నిర్ధారించండి','पुष्टि करें')}</button>
+    </div> : <div className="trade-row">
+      {seller && next && (active || next === 'delivered') && <button className="trade-button trade-primary" onClick={() => setDecision(next)}>{actions[next]}</button>}
+      {['placed', 'confirmed'].includes(order.status) && <button className="trade-button" onClick={() => setDecision('cancelled')}>{actions.cancelled}</button>}
+    </div>}
+    <Failure error={error} />
+  </article>
+}
+
+export function DealerOrders({ rows, refresh, seller = false, active }) {
+  const { t } = useFarm()
+  const { state } = useLocation()
+  if (!rows.length) return null
+  return <section className="trade-stack">
+    <div className="trade-row">
+      <h2>{seller ? t('Incoming orders','பெற்ற ஆர்டர்கள்','వచ్చిన ఆర్డర్లు','प्राप्त ऑर्डर') :
+        t('Delivery tracking','விநியோக நிலை','డెలివరీ ట్రాకింగ్','डिलीवरी ट्रैकिंग')}</h2>
+      {!seller && <button className="trade-button" onClick={refresh}>{t('Refresh','புதுப்பி','తాజాగా చూపండి','रीफ़्रेश करें')}</button>}
+    </div>
+    <div className="trade-grid">{rows.map(order => <Delivery key={order.id} order={order} seller={seller}
+      active={active} refresh={refresh} placed={state?.dealerOrder === order.id} />)}</div>
+  </section>
+}
+
+export function BuyerOrders() {
+  const { user } = useFarm()
+  const [revision, setRevision] = useState(0)
+  const result = useResults('/dealer-orders', `${user.id}:${revision}`)
+  return <Results result={result}>{rows => <DealerOrders rows={rows} refresh={() => setRevision(n => n + 1)} />}</Results>
+}

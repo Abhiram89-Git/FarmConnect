@@ -1,0 +1,220 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Bell, Check, ChevronRight, LogOut, MapPin, Package, Phone, ShoppingBag, Store, Tractor, UserRound } from 'lucide-react';
+import { api, useFarm } from './Farm';
+import { actionError } from './actionErrors';
+import { LocationFields } from './components/MarketPlace';
+import { placeName } from './placeNames';
+
+function firebaseSettings() {
+  return {
+    apiKey: process.env.REACT_APP_FIREBASE_API_KEY,
+    authDomain: process.env.REACT_APP_FIREBASE_AUTH_DOMAIN,
+    projectId: process.env.REACT_APP_FIREBASE_PROJECT_ID,
+    appId: process.env.REACT_APP_FIREBASE_APP_ID
+  };
+}
+
+async function sendSMS(phone, container, verifier, config) {
+  const { getApps, initializeApp } = await import('firebase/app');
+  const { getAuth, RecaptchaVerifier, signInWithPhoneNumber, setPersistence, inMemoryPersistence } = await import('firebase/auth');
+  const auth = getAuth(getApps()[0] || initializeApp(config));
+  await setPersistence(auth, inMemoryPersistence);
+  verifier.current?.clear();
+  verifier.current = new RecaptchaVerifier(auth, container, { size: 'invisible' });
+  const confirmation = await signInWithPhoneNumber(auth, phone, verifier.current);
+  return async code => {
+    const credential = await confirmation.confirm(code);
+    try {
+      const token = await credential.user.getIdToken();
+      return await api('/auth/firebase', { method: 'POST', body: { token } });
+    } finally {
+      await auth.signOut();
+    }
+  };
+}
+
+function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
+  const { user, mode, t } = useFarm();
+  const original = { name: user.name || '', state: user.state || '', district: user.district || '' };
+  const [edits, setEdits] = useState(null);
+  const draft = edits || original;
+  const changed = Object.keys(original).some(key => draft[key] !== original[key]);
+  const ready = Object.values(draft).every(value => value.trim());
+  function change(field, value) {
+    onEdit();
+    setEdits({ ...draft, [field]: value });
+  }
+  const links = [
+    ...(user.name ? [
+      ['/orders', Package, t('Orders','ஆர்டர்கள்','ఆర్డర్లు','ऑर्डर')],
+      ['/fertilizers', ShoppingBag, t('Shop','கடை','షాప్','दुकान')]
+    ] : []),
+    ['/notifications', Bell, t('Notifications','அறிவிப்புகள்','నోటిఫికేషన్లు','सूचनाएँ')],
+    ['/dealer', Store, t('Dealer registration & dashboard','விற்பனையாளர் பதிவு மற்றும் நிர்வாகம்','డీలర్ నమోదు, నిర్వహణ','विक्रेता पंजीकरण और पैनल')],
+    ...(user.name ? [['/tools?sell=1', Tractor, user.operatorRegisteredAt
+      ? t('Operator · Add another service','இயக்குநர் · மற்றொரு சேவை சேர்க்கவும்','ఆపరేటర్ · మరో సేవ జోడించండి','चालक · दूसरी सेवा जोड़ें')
+      : t('Offer tractor or tool services','டிராக்டர் அல்லது கருவி சேவை வழங்கவும்','ట్రాక్టర్ లేదా పరికర సేవలు అందించండి','ट्रैक्टर या यंत्र सेवाएँ दें')]] : [])
+  ];
+  return <section className="account-panel profile-settings">
+    <header className="profile-summary">
+      <UserRound size={52} aria-hidden="true" />
+      <div>
+        <h1>{t('My profile', 'என் சுயவிவரம்', 'నా ప్రొఫైల్', 'मेरी प्रोफ़ाइल')}</h1>
+        {user.name && <strong>{user.name}</strong>}
+        <span><Phone size={16} aria-hidden="true" />{user.phone}</span>
+        {user.district && <span><MapPin size={16} aria-hidden="true" />{placeName(user.district, t)}, {placeName(user.state, t)}</span>}
+      </div>
+    </header>
+    {mode === 'local' && <small className="farm-warning">{t('Test account · Use fictional details only.', 'சோதனைக் கணக்கு · மாதிரி விவரங்களை மட்டும் பயன்படுத்தவும்.', 'పరీక్ష ఖాతా · కల్పిత వివరాలు మాత్రమే వాడండి.', 'टेस्ट खाता · केवल काल्पनिक जानकारी दें।')}</small>}
+    <div className="profile-columns">
+      <form onSubmit={event => {
+        event.preventDefault();
+        if (ready && changed && !busy) onSave(draft, () => setEdits(null));
+      }}>
+        <h2>{t('Personal details','தனிப்பட்ட விவரங்கள்','వ్యక్తిగత వివరాలు','व्यक्तिगत जानकारी')}</h2>
+        <fieldset disabled={busy}>
+          <label>{t('Name', 'பெயர்', 'పేరు', 'नाम')}<input required maxLength={80} name="name" value={draft.name} autoComplete="name" onChange={e => change('name', e.target.value)} /></label>
+          <LocationFields required state={draft.state} district={draft.district}
+            onState={value => change('state', value)} onDistrict={value => change('district', value)} />
+        </fieldset>
+        <small>{t('Your district sets the default for weather and local stock.',
+          'வானிலை மற்றும் உள்ளூர் இருப்புக்கு உங்கள் மாவட்டம் இயல்பாகப் பயன்படுத்தப்படும்.',
+          'వాతావరణం, స్థానిక స్టాక్ కోసం మీ జిల్లాను మొదట చూపిస్తాము.',
+          'मौसम और स्थानीय स्टॉक के लिए आपका ज़िला डिफ़ॉल्ट रहेगा।')}</small>
+        <div className="profile-actions">
+          <button disabled={busy || !ready || !changed}>{t('Save profile', 'சேமிக்கவும்', 'సేవ్ చేయండి', 'सहेजें')}</button>
+          {changed && <button type="button" className="secondary" disabled={busy} onClick={() => { setEdits(null); onEdit(); }}>
+            {t('Discard changes','மாற்றங்களை நீக்கு','మార్పులు రద్దు చేయండి','बदलाव हटाएँ')}
+          </button>}
+        </div>
+        {saved && <span role="status"><Check size={18} aria-hidden="true" />{t('Profile saved', 'சேமிக்கப்பட்டது', 'సేవ్ అయింది', 'सहेजा गया')}</span>}
+        {error && <p role="alert">{actionError(error, t)}</p>}
+      </form>
+      <div className="profile-shortcuts">
+        <h2>{t('Quick links','விரைவு இணைப்புகள்','త్వరిత లింకులు','त्वरित लिंक')}</h2>
+        {links.map(([path, Icon, label]) => <Link key={path} to={path}>
+          <Icon size={19} aria-hidden="true" />{label}<ChevronRight size={16} aria-hidden="true" />
+        </Link>)}
+        <button className="secondary" type="button" disabled={busy} onClick={onLogout}>
+          <LogOut size={18} aria-hidden="true" />{t('Sign out', 'வெளியேறு', 'లాగ్ అవుట్', 'लॉग आउट')}
+        </button>
+      </div>
+    </div>
+  </section>;
+}
+
+export default function Account() {
+  const { user, mode, setUser, t } = useFarm();
+  const config = firebaseSettings();
+  const loginDisabled = mode === 'disabled' || (mode === 'firebase' && Object.values(config).some(value => !value?.trim()));
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const next = params.get('next');
+  const destination = next === 'operator' ? '/tools?sell=1' : params.get('sell') === '1' ? '/marketplace?sell=1' :
+    ['cart', 'orders', 'dealer', 'fertilizers'].includes(next) ? `/${next}` : null;
+  const [phone, setPhone] = useState('');
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const verify = useRef(null);
+  const container = useRef(null);
+  const verifier = useRef(null);
+  useEffect(() => () => verifier.current?.clear(), []);
+
+  async function run(action) {
+    setBusy(true);
+    setError('');
+    setSaved(false);
+    try {
+      await action();
+    } catch (err) {
+      if (err.code === 'auth/billing-not-enabled') {
+        setError(t('SMS sign-in is unavailable because Firebase billing is off. For testing, check that the number is saved as a test number in this Firebase project.',
+          'Firebase கட்டண வசதி செயல்பாட்டில் இல்லை. SMS உள்நுழைவு கிடைக்கவில்லை. சோதனைக்கு இந்தத் திட்டத்தில் எண் சோதனை எண்ணாகச் சேமிக்கப்பட்டுள்ளதா எனச் சரிபார்க்கவும்.',
+          'Firebase బిల్లింగ్ ఆఫ్‌లో ఉంది. SMS లాగిన్ అందుబాటులో లేదు. పరీక్ష కోసం ఈ ప్రాజెక్ట్‌లో నంబర్‌ను పరీక్ష నంబర్‌గా సేవ్ చేశారో చూడండి.',
+          'Firebase बिलिंग बंद है, इसलिए SMS लॉग इन उपलब्ध नहीं है। परीक्षण के लिए जाँचें कि नंबर इसी प्रोजेक्ट में टेस्ट नंबर के रूप में सेव है।'));
+      } else if (err.code === 'auth/operation-not-allowed') {
+        setError(t('Phone sign-in is unavailable. Ask the administrator to check Firebase Phone sign-in and the SMS region policy for India (+91).',
+          'தொலைபேசி உள்நுழைவு கிடைக்கவில்லை. Firebase தொலைபேசி உள்நுழைவு மற்றும் இந்தியாவுக்கான (+91) SMS பகுதி அமைப்பைச் சரிபார்க்க நிர்வாகியிடம் கேளுங்கள்.',
+          'ఫోన్ లాగిన్ అందుబాటులో లేదు. Firebase ఫోన్ లాగిన్, భారత్ (+91) కోసం SMS ప్రాంత విధానాన్ని తనిఖీ చేయమని నిర్వాహకుడిని అడగండి.',
+          'फ़ोन लॉग इन उपलब्ध नहीं है। व्यवस्थापक से Firebase फ़ोन लॉग इन और भारत (+91) की SMS क्षेत्र नीति जाँचने को कहें।'));
+      } else if (err.code === 'auth/invalid-verification-code') {
+        setError(t('Incorrect code. Check the SMS and try again.', 'குறியீடு தவறு. SMS பார்த்து மீண்டும் முயலவும்.', 'కోడ్ తప్పు. SMS చూసి మళ్లీ ప్రయత్నించండి.', 'गलत कोड। SMS देखकर फिर कोशिश करें।'));
+      } else if (err.code === 'auth/code-expired') {
+        setError(t('Code expired. Start again to get a new code.', 'குறியீடு காலாவதியானது. புதிய குறியீட்டுக்கு மீண்டும் தொடங்கவும்.', 'కోడ్ గడువు ముగిసింది. కొత్త కోడ్ కోసం మళ్లీ ప్రారంభించండి.', 'कोड की अवधि समाप्त हो गई। नए कोड के लिए फिर से शुरू करें।'));
+      } else {
+        setError(err.message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+  function authenticate(event) {
+    event.preventDefault();
+    run(async () => {
+      if (sent) {
+        const account = await verify.current(code);
+        verifier.current?.clear();
+        verifier.current = verify.current = null;
+        setSent(false);
+        setPhone('');
+        setCode('');
+        setUser(account);
+        if (destination && account.name) navigate(destination, { replace: true });
+      } else {
+        const number = `+91${phone}`;
+        if (mode === 'local') {
+          const { id } = await api('/auth/code', { method: 'POST', body: { phone: number } });
+          verify.current = value => api('/auth/verify', { method: 'POST', body: { id, code: value } });
+        } else {
+          verify.current = await sendSMS(number, container.current, verifier, config);
+        }
+        setSent(true);
+      }
+    });
+  }
+  function save(body, clearEdits) {
+    run(async () => {
+      setUser(await api('/profile', { method: 'PUT', body }));
+      clearEdits();
+      setSaved(true);
+      if (destination) navigate(destination, { replace: true });
+    });
+  }
+  if (user) return <Profile key={user.id}
+    busy={busy} saved={saved} error={error} onSave={save}
+    onEdit={() => { setSaved(false); setError(''); }}
+    onLogout={() => run(async () => {
+      await api('/logout', { method: 'POST' });
+      setUser(null);
+    })} />;
+  return (
+    <section className="account-panel">
+      <p className="eyebrow">FARMCONNECT / +91</p>
+      <h1>{t('Sign in or register', 'உள்நுழையவும் அல்லது பதிவு செய்யவும்', 'లాగిన్ లేదా నమోదు', 'लॉग इन या पंजीकरण करें')}</h1>
+      {mode === 'local' && <p className="farm-warning">{t('Test mode only. No SMS. Read the code in the backend terminal. Use fictional data.', 'சோதனை மட்டும். SMS இல்லை. பின்தளத்தில் குறியீட்டைப் பார்க்கவும். மாதிரி விவரங்களைப் பயன்படுத்தவும்.', 'పరీక్ష మాత్రమే. SMS రాదు. బ్యాకెండ్ టెర్మినల్‌లో కోడ్ చూడండి. నమూనా సమాచారం వాడండి.', 'केवल परीक्षण। SMS नहीं आएगा। बैकएंड टर्मिनल में कोड देखें। काल्पनिक जानकारी दें।')}</p>}
+      {loginDisabled && <p role="status">{t('Phone login is not configured. See setup instructions.', 'தொலைபேசி உள்நுழைவு அமைக்கப்படவில்லை.', 'ఫోన్ లాగిన్ ఏర్పాటు కాలేదు.', 'फ़ोन लॉग इन सेट नहीं है।')}</p>}
+      {mode === 'loading' && <p className="farm-loading" role="status">{t('Checking session…', 'சரிபார்க்கிறது…', 'తనిఖీ చేస్తోంది…', 'जाँच जारी है…')}</p>}
+      {!loginDisabled && ['firebase', 'local'].includes(mode) && (
+        <form key="login" onSubmit={authenticate}>
+          <label>{t('Mobile number (+91)', 'கைபேசி எண் (+91)', 'మొబైల్ నంబర్ (+91)', 'मोबाइल नंबर (+91)')}
+            <input type="tel" pattern="[6-9][0-9]{9}" maxLength={10} autoComplete="tel-national" value={phone} readOnly={sent || busy} required onChange={event => setPhone(event.target.value)} />
+          </label>
+          {mode === 'firebase' && <small>{t('Google processes your number for verification and abuse prevention. SMS rates may apply.', 'சரிபார்ப்புக்காக Google உங்கள் எண்ணைப் பயன்படுத்தும். SMS கட்டணம் பொருந்தலாம்.', 'ధృవీకరణకు Google మీ నంబర్‌ను వాడుతుంది. SMS ఛార్జీలు వర్తించవచ్చు.', 'Google सत्यापन के लिए आपके नंबर का उपयोग करता है। SMS शुल्क लग सकता है।')}</small>}
+          <div ref={container} />
+          {sent && <label>{t('Six-digit code', 'ஆறு இலக்கக் குறியீடு', 'ఆరు అంకెల కోడ్', 'छह अंकों का कोड')}
+            <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value)} />
+          </label>}
+          <button disabled={busy}>{sent ? t('Verify code','சரிபார்','ధృవీకరించండి','सत्यापित करें') : t('Send code','குறியீடு அனுப்பு','కోడ్ పంపండి','कोड भेजें')}</button>
+          {sent && <button type="button" className="secondary" disabled={busy} onClick={() => {
+            setCode(''); setSent(false); setError('');
+          }}>{t('Start again','மீண்டும் தொடங்கு','మళ్లీ ప్రయత్నించండి','फिर से शुरू करें')}</button>}
+        </form>
+      )}
+      {error && <p role="alert">{actionError(error, t)}</p>}
+    </section>
+  );
+}

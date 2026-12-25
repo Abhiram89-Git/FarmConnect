@@ -21,7 +21,11 @@ async function sendSMS(phone, container, verifier, config) {
   const auth = getAuth(getApps()[0] || initializeApp(config));
   await setPersistence(auth, inMemoryPersistence);
   verifier.current?.clear();
-  verifier.current = new RecaptchaVerifier(auth, container, { size: 'invisible' });
+  verifier.current = null;
+  // Invisible reCAPTCHA can keep a cleared element registered with Google.
+  const widget = document.createElement('div');
+  container.replaceChildren(widget);
+  verifier.current = new RecaptchaVerifier(auth, widget, { size: 'invisible' });
   const confirmation = await signInWithPhoneNumber(auth, phone, verifier.current);
   return async code => {
     const credential = await confirmation.confirm(code);
@@ -154,6 +158,7 @@ export default function Account() {
   }
   function authenticate(event) {
     event.preventDefault();
+    if (busy) return;
     run(async () => {
       if (sent) {
         const account = await verify.current(code);

@@ -5,7 +5,13 @@ jest.mock('firebase/app', () => ({ getApps: () => [], initializeApp: jest.fn() }
 jest.mock('firebase/auth', () => ({
   getAuth: () => ({ signOut: jest.fn() }),
   setPersistence: jest.fn(),
-  RecaptchaVerifier: class { clear() {} },
+  RecaptchaVerifier: class {
+    constructor(auth, element) {
+      if (element.dataset.rendered) throw new Error('reCAPTCHA has already been rendered in this element');
+      element.dataset.rendered = 'true';
+    }
+    clear() {}
+  },
   signInWithPhoneNumber: jest.fn()
 }));
 
@@ -340,6 +346,18 @@ describe('Firebase phone sign-in', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(screen.queryByLabelText('Six-digit code')).not.toBeInTheDocument();
     expect(screen.getByText('Send code')).toBeEnabled();
+  });
+
+  test('retrying a failed SMS request can show the code prompt without reloading', async () => {
+    const { signInWithPhoneNumber } = await import('firebase/auth');
+    signInWithPhoneNumber.mockRejectedValueOnce(new Error('Request failed')).mockResolvedValueOnce({ confirm: jest.fn() });
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText(/Mobile number/), { target: { value: '9000000000' } });
+    fireEvent.click(screen.getByText('Send code'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Request failed');
+    fireEvent.click(screen.getByText('Send code'));
+    expect(await screen.findByLabelText('Six-digit code')).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   test('an incorrect code can be corrected before exchanging the Firebase token', async () => {

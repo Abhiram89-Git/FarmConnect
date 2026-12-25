@@ -603,8 +603,9 @@ not verify the hosted network connection, pooler or concurrent clients.
    It disables automatic redeploys. Check `/api/health` and `/api/ready`
    on the assigned HTTPS URL before continuing.
 3. For a personal, non-commercial demo on Vercel Hobby, import the repo,
-   select `frontend` as the root and set `BACKEND_ORIGIN` to that HTTPS
-   origin without `/api`. Leave Firebase and paid provider keys unset for
+   select `frontend` as the root and use the Create React App preset.
+   The first rewrite in `frontend/vercel.json` points to the Render test
+   service. No `BACKEND_ORIGIN` variable is needed. Leave Firebase and paid provider keys unset for
    the first guest-only preview. Check `/api/ready`, `/api/session`
    (`mode: "disabled"`) and refresh `/account` through the Vercel URL.
    Never enable local OTP online. Use fictional data only.
@@ -623,11 +624,12 @@ Hosting links can be public. Do not connect previews to production data.
    to its absolute mount path. Keep the SQLite database and WAL files together.
    Never run `dev:local` online. Check `/api/health` and `/api/ready` on the service.
 2. Import the repository into Vercel with **Root Directory** `frontend`.
-   Set `BACKEND_ORIGIN` to the service HTTPS origin, e.g. `https://api.example.org`
-   (no `/api` path). Set the four public `REACT_APP_FIREBASE_*` variables
+   For a different backend, change the first destination in `frontend/vercel.json`
+   to the service HTTPS origin followed by `/api/:path*`. This affects every
+   deployment using that configuration. Set the four public `REACT_APP_FIREBASE_*` variables
    from `frontend/.env.example`. Add the deployed frontend domain in Firebase
    Authentication's authorized domains and enable phone auth for India.
-3. Deploy or rebuild after changing settings. `frontend/vercel.mjs` forwards
+3. Deploy or rebuild after changing settings. `frontend/vercel.json` forwards
    `/api/*` to Express so the browser can use same-origin session cookies.
    Other page routes load React. Verify `/api/health`, `/api/ready`, `/api/session`
    (`mode: "firebase"`, `aiProvider: "Gemini"`), a direct `/account` refresh,

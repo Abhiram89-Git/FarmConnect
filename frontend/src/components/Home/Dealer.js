@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Moderation, ProductReviews } from './ProductReviews'
-import { BuyNow, DealerOrders } from './DealerOrders'
+import { AdminOrders, BuyNow, DealerOrders } from './DealerOrders'
 import { adminTitle, api, useFarm, PhoneRequired } from '../../Farm'
 import compressPhoto from '../../compressPhoto'
 import UserDirectory from './UserDirectory'
@@ -291,6 +291,7 @@ export function AdminDashboard() {
           </div>)}
         </div>}</Results>
         <UserDirectory revision={revision} />
+        <AdminOrders revision={revision} />
         <Reviews revision={revision} refresh={refresh} />
         <Moderation key={revision} />
       </>}

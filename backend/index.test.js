@@ -378,7 +378,15 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   assert.equal((await owner('/dealer')).stock[0].quantity, 6);
   assert.deepEqual(await buyer('/favourites/1', 'PUT', { saved: true }), [1]);
   const demo = await buyer('/orders', 'POST', { ...profile, address: 'Test', pin: '600001', items: [{ id: 1, quantity: 1 }] }, 201);
+  const demoPath = `/admin/orders?type=demo&id=${demo.id}`;
+  const [snapshot] = (await admin(`${demoPath}&status=placed`)).orders;
+  assert.equal(snapshot.items[0].name[0], 'Vermicompost');
+  assert.equal(snapshot.total, demo.total);
+  assert.deepEqual(Object.keys(snapshot).sort(), ['cancelledAt', 'id', 'items', 'placedAt', 'status', 'total']);
   await buyer(`/orders/${demo.id}/cancel`, 'POST', {});
+  assert.deepEqual((await admin(`${demoPath}&status=placed`)).orders, []);
+  assert.ok((await admin(`${demoPath}&status=cancelled`)).orders[0].cancelledAt);
+  assert.equal((await admin(`/admin/orders?type=dealer&id=${placed.id}`)).orders[0].shop, application.shop);
   const [alert] = await buyer('/notifications');
   await buyer('/notifications/read', 'PATCH', { through: alert.id });
   assert.ok((await buyer('/notifications'))[0].readAt);
@@ -425,6 +433,12 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
 test('dealer COD validates checkout and reserves once, then only the seller can advance the timeline', async t => {
   const { buyer, owner, guest, admin, order } = await checkoutShop(t);
   const path = '/dealer-orders';
+  await guest('/admin/orders?type=dealer', 'GET', undefined, 401);
+  await owner('/admin/orders?type=dealer', 'GET', undefined, 403);
+  await buyer('/admin/orders?type=demo', 'GET', undefined, 403);
+  for (const query of ['type=other', 'type=demo&status=delivered', 'type=dealer&page=0', 'type=dealer&id=1.5']) {
+    await admin(`/admin/orders?${query}`, 'GET', undefined, 400);
+  }
   await guest(path, 'POST', order, 401);
   await owner(path, 'POST', order, 403);
   await buyer(path, 'POST', { ...order, consent: false }, 400);
@@ -459,6 +473,12 @@ test('dealer COD validates checkout and reserves once, then only the seller can 
   await owner(update, 'PATCH', { status: 'delivered' });
   const [delivery] = await buyer(path);
   assert.equal(delivery.status, 'delivered');
+  const lookup = `/admin/orders?type=dealer&id=${placed.id}`;
+  const [summary] = (await admin(`${lookup}&status=delivered`)).orders;
+  assert.equal(summary.total, 540);
+  assert.equal(summary.deliveredAt, delivery.deliveredAt);
+  for (const field of ['address', 'phone', 'pin', 'buyerId', 'requestId']) assert.ok(!(field in summary));
+  assert.deepEqual(await admin(`${lookup}&status=placed`), { orders: [], hasMore: false });
   const inbox = await buyer('/notifications');
   assert.deepEqual(inbox.map(row => row.stage), ['delivered', 'dispatched', 'confirmed', 'placed']);
   assert.deepEqual(inbox.map(row => Boolean(row.readAt)), [false, false, false, true]);

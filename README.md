@@ -273,6 +273,13 @@ Search by profile name, district or state (stored English location names)
 and filter by Google or phone sign-in. The read-only directory shows the
 FarmConnect account ID, name, location and sign-in method, not contact
 details or Firebase identifiers.
+
+**Order management** is read-only. Choose dealer or demo orders before
+searching by exact order ID (the two types have independent IDs). Filter
+by status and expand an order for the original products, quantities,
+prices and timeline. Demo orders only support placed and cancelled states.
+The admin order list excludes customer contact and delivery details.
+
 **Dealer management** defaults to pending and approved applications. Filter by
 status and search within that list by shop, owner, licence number or delivery
 PIN. Rejected and revoked applications share one read-only status. Reapplying

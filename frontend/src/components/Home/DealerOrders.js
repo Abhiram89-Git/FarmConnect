@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, useFarm } from '../../Farm'
-import { Call, Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
+import { Call, Failure, Pagination, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
 
 export function BuyNow({ item, pin }) {
   const { t, lang } = useFarm()
@@ -44,17 +44,89 @@ export function BuyNow({ item, pin }) {
   </details>
 }
 
-function Delivery({ order, seller, active, refresh, placed }) {
-  const { t, lang } = useFarm()
-  const { busy, error, run } = useAction()
-  const [decision, setDecision] = useState('')
-  const stages = {
+function orderStages(t) {
+  return {
     placed: t('Order placed','ஆர்டர் செய்யப்பட்டது','ఆర్డర్ చేశారు','ऑर्डर दिया गया'),
     confirmed: t('Confirmed','உறுதி செய்யப்பட்டது','నిర్ధారించారు','पुष्टि हुई'),
     dispatched: t('Dispatched','அனுப்பப்பட்டது','పంపారు','भेजा गया'),
     delivered: t('Delivered','வழங்கப்பட்டது','అందించారు','पहुँचाया गया'),
     cancelled: t('Cancelled','ரத்தானது','రద్దైంది','रद्द किया गया')
   }
+}
+
+function Timeline({ order, placed }) {
+  const { t, lang } = useFarm()
+  return <ol className="delivery-timeline">
+    {Object.entries(orderStages(t)).map(([key, label]) => {
+      const time = order[`${key}At`]
+      return time && <li key={key} aria-current={order.status === key ? 'step' : undefined}>
+        <span role={placed && order.status === key ? 'status' : undefined}>{label}</span>
+        <small>{new Date(time).toLocaleString(`${lang}-IN`)}</small>
+      </li>
+    })}
+  </ol>
+}
+
+export function AdminOrders({ revision }) {
+  const { t, lang } = useFarm()
+  const [type, setType] = useState('dealer')
+  const [status, setStatus] = useState('all')
+  const [id, setId] = useState('')
+  const [page, setPage] = useState(1)
+  const params = new URLSearchParams({ type, status, page })
+  if (id) params.set('id', id)
+  const invalid = id && (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))
+  const result = useResults(invalid ? null : `/admin/orders?${params}`, revision, id ? 300 : 0)
+  const stages = orderStages(t)
+  const demo = type === 'demo'
+  const options = demo ? ['placed', 'cancelled'] : Object.keys(stages)
+  const title = t('Order management','ஆர்டர் நிர்வாகம்','ఆర్డర్ నిర్వహణ','ऑर्डर प्रबंधन')
+  return <section className="trade-panel trade-stack" aria-label={title}>
+    <h2>{title}</h2>
+    <div className="trade-fields">
+      <label>{t('Order type','ஆர்டர் வகை','ఆర్డర్ రకం','ऑर्डर का प्रकार')}
+        <select value={type} onChange={event => {
+          setType(event.target.value)
+          setStatus('all')
+          setId('')
+          setPage(1)
+        }}>
+          <option value="dealer">{t('Dealer orders','விற்பனையாளர் ஆர்டர்கள்','డీలర్ ఆర్డర్లు','विक्रेता ऑर्डर')}</option>
+          <option value="demo">{t('Demo orders','மாதிரி ஆர்டர்கள்','డెమో ఆర్డర్లు','डेमो ऑर्डर')}</option>
+        </select>
+      </label>
+      <label>{t('Order status','ஆர்டர் நிலை','ఆర్డర్ స్థితి','ऑर्डर की स्थिति')}
+        <select value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}>
+          <option value="all">{t('All','அனைத்தும்','అన్నీ','सभी')}</option>
+          {options.map(key => <option key={key} value={key}>{stages[key]}</option>)}
+        </select>
+      </label>
+      <label>{t('Order ID','ஆர்டர் எண்','ఆర్డర్ ఐడీ','ऑर्डर आईडी')}
+        <input type="search" inputMode="numeric" value={id} onChange={event => {
+          setId(event.target.value.trim().replace(/^#/, ''))
+          setPage(1)
+        }} />
+      </label>
+    </div>
+    {invalid ? <p role="alert">{t('Enter a valid order ID.','சரியான ஆர்டர் எண்ணை உள்ளிடவும்.','సరైన ఆర్డర్ ఐడీ ఇవ్వండి.','सही ऑर्डर आईडी दर्ज करें।')}</p>
+      : <Results result={result}>{({ orders, hasMore }) => <>
+        {!orders.length && <p role="status">{t('No matching orders','பொருந்தும் ஆர்டர்கள் இல்லை','సరిపోలే ఆర్డర్లు లేవు','कोई ऑर्डर नहीं मिला')}</p>}
+        {orders.map(order => <details key={`${type}:${order.id}`} className="trade-panel delivery-card">
+          <summary>#{order.id} · {stages[order.status]} · {rupees(order.total, lang)}</summary>
+          {(demo ? order.items : [order]).map(item => <p key={item.id}>
+            {item.shop} · {demo ? t(...item.name) : item.name} · {item.pack} · {rupees(item.price, lang)} × {item.quantity}
+          </p>)}
+          <Timeline order={order} />
+        </details>)}
+        <Pagination page={page} setPage={setPage} hasMore={hasMore} />
+      </>}</Results>}
+  </section>
+}
+
+function Delivery({ order, seller, active, refresh, placed }) {
+  const { t, lang } = useFarm()
+  const { busy, error, run } = useAction()
+  const [decision, setDecision] = useState('')
   const actions = {
     confirmed: t('Confirm order','ஆர்டரை உறுதிசெய்','ఆర్డర్ నిర్ధారించండి','ऑर्डर स्वीकारें'),
     dispatched: t('Mark dispatched','அனுப்பியதாகக் குறி','పంపినట్లు గుర్తించండి','भेजा गया दर्ज करें'),
@@ -74,15 +146,7 @@ function Delivery({ order, seller, active, refresh, placed }) {
     <span>{t('Cash on delivery','பெறும்போது பணம்','డెలివరీపై నగదు','डिलीवरी पर नकद')} · {rupees(order.total, lang)}</span>
     {order.address && <p>{order.address} · {order.pin}</p>}
     {order.phone && <Call name={t('Call buyer','வாங்குபவரை அழை','కొనుగోలుదారుకు కాల్','खरीदार को कॉल करें')} phone={order.phone} />}
-    <ol className="delivery-timeline">
-      {Object.entries(stages).map(([key, label]) => {
-        const time = order[`${key}At`]
-        return time && <li key={key} aria-current={order.status === key ? 'step' : undefined}>
-          <span role={placed && order.status === key ? 'status' : undefined}>{label}</span>
-          <small>{new Date(time).toLocaleString(`${lang}-IN`)}</small>
-        </li>
-      })}
-    </ol>
+    <Timeline order={order} placed={placed} />
     {decision ? <div className="trade-row">
       <strong>{actions[decision]} #{order.id}?</strong>
       <button className="trade-button" disabled={busy} onClick={() => setDecision('')}>{t('Go back','திரும்பு','వెనక్కి','वापस')}</button>

@@ -2,7 +2,7 @@ const { fail, text, requirePhone } = require('./account');
 
 const { transaction } = require('./database');
 
-module.exports = function registerDealerOrders(app, db, requireUser, { checkoutEnabled, publicStock, today, pinPattern }) {
+module.exports = function registerDealerOrders(app, db, requireUser, { checkoutEnabled, publicStock, today, pinPattern, requireAdmin }) {
   if (!db.postgres) {
     db.exec(`CREATE TABLE IF NOT EXISTS dealer_orders (
       id INTEGER PRIMARY KEY, buyerId INTEGER NOT NULL REFERENCES users(id),
@@ -24,6 +24,38 @@ module.exports = function registerDealerOrders(app, db, requireUser, { checkoutE
     CASE WHEN o.status NOT IN ('cancelled','delivered') THEN u.phone END AS phone
     FROM dealer_orders o JOIN users u ON u.id=o."buyerId" WHERE o."dealerId"=? ORDER BY o.id DESC`);
   app.get('/api/dealer-orders', requireUser, async (req, res) => res.json(await buyers.all(req.user.id)));
+
+  app.get('/api/admin/orders', requireUser, requireAdmin, async (req, res) => {
+    const { type, status = 'all', id, page = '1' } = req.query;
+    if (!['dealer', 'demo'].includes(type)) fail(400, 'Invalid order type.');
+    const demo = type === 'demo';
+    const statuses = demo ? ['placed', 'cancelled'] : ['placed', 'confirmed', 'dispatched', 'delivered', 'cancelled'];
+    if (status !== 'all' && !statuses.includes(status)) fail(400, 'Invalid order status.');
+    if (typeof page !== 'string' || !/^[1-9]\d{0,8}$/.test(page)) fail(400, 'Invalid page.');
+    const conditions = [];
+    const args = [];
+    if (id !== undefined) {
+      if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) fail(400, 'Invalid order ID.');
+      conditions.push('o.id=?');
+      args.push(Number(id));
+    }
+    if (status !== 'all') {
+      conditions.push('o.status=?');
+      args.push(status);
+    }
+    const source = demo ? `SELECT id, items, total, "createdAt" AS "placedAt", "cancelledAt",
+      CASE WHEN "cancelledAt" IS NULL THEN 'placed' ELSE 'cancelled' END AS status FROM demo_orders`
+      : `SELECT ${details} FROM dealer_orders o`;
+    const size = 10;
+    const rows = await db.prepare(`SELECT * FROM (${source}) o
+      ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+      ORDER BY o.id DESC LIMIT ? OFFSET ?`).all(...args, size + 1, (Number(page) - 1) * size);
+    const orders = rows.slice(0, size);
+    if (demo) {
+      for (const order of orders) order.items = JSON.parse(order.items);
+    }
+    res.set('Cache-Control', 'no-store').json({ orders, hasMore: rows.length > size });
+  });
 
   app.post('/api/dealer-orders', requireUser, requirePhone, async (req, res) => {
     if (!checkoutEnabled) fail(403, 'Dealer checkout is closed.');

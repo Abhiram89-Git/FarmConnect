@@ -73,7 +73,7 @@ module.exports = function registerDealers(app, db, requireUser, checkoutEnabled 
   const publicStock = `FROM dealer_stock s JOIN dealers d ON d.id=s."dealerId"
     WHERE d.status='approved' AND d.expiry>=? AND s.quantity>0 AND s.archived=0
     AND EXISTS (SELECT 1 FROM ${pinsTable} WHERE value=?)`;
-  const sellerOrders = registerDealerOrders(app, db, requireUser, { checkoutEnabled, publicStock, today, pinPattern });
+  const sellerOrders = registerDealerOrders(app, db, requireUser, { checkoutEnabled, publicStock, today, pinPattern, requireAdmin });
 
   app.get('/api/dealer', requireUser, async (req, res) => {
     const dealer = await db.prepare(byUser).get(req.user.id);

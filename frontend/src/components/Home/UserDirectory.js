@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useFarm } from '../../Farm'
 import { placeName } from '../../placeNames'
-import { Results, useResults } from '../MarketPlace/shared'
+import { Pagination, Results, useResults } from '../MarketPlace/shared'
 
 export default function UserDirectory({ revision }) {
   const { t } = useFarm()
@@ -39,11 +39,7 @@ export default function UserDirectory({ revision }) {
           <span>{user.provider === 'google' ? 'Google' : phone}</span>
         </li>)}
       </ul> : <p role="status">{t('No matching accounts', 'பொருந்தும் கணக்குகள் இல்லை', 'సరిపోలే ఖాతాలు లేవు', 'कोई खाता नहीं मिला')}</p>}
-      {(page > 1 || hasMore) && <div className="trade-row">
-        <button className="trade-button" disabled={page === 1} onClick={() => setPage(page - 1)}>{t('Previous', 'முந்தைய', 'మునుపటి', 'पिछला')}</button>
-        <span>{t('Page', 'பக்கம்', 'పేజీ', 'पृष्ठ')} {page}</span>
-        <button className="trade-button" disabled={!hasMore} onClick={() => setPage(page + 1)}>{t('Next', 'அடுத்தது', 'తదుపరి', 'अगला')}</button>
-      </div>}
+      <Pagination page={page} setPage={setPage} hasMore={hasMore} />
     </>}</Results>
   </section>
 }

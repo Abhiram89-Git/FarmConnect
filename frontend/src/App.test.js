@@ -667,6 +667,12 @@ test('Google admin can open the overview and review queues from their profile', 
     if (url === '/api/session') return json({ user: { id: 9, phone: null, name: 'Reviewer', admin: true }, mode: 'firebase' });
     if (url === '/api/areas') return json(areas);
     if (url === '/api/admin/overview') return json({ accounts: 27, pendingDealers: 0, activeDealers: 2, dealerOrders: 4, demoOrders: 18 });
+    if (url.startsWith('/api/admin/orders?')) {
+      const params = new URLSearchParams(url.split('?')[1]);
+      const item = { id: 7, shop: 'Demo shop', name: ['Test compost'], pack: '5 kg', price: 180, quantity: 2 };
+      const match = params.get('type') === 'demo' && params.get('status') === 'cancelled' && params.get('id') === '42';
+      return json({ orders: match ? [{ id: 42, status: 'cancelled', placedAt: 1000, cancelledAt: 2000, total: 360, items: [item] }] : [], hasMore: false });
+    }
     if (url.startsWith('/api/admin/users?')) {
       const params = new URLSearchParams(url.split('?')[1]);
       if (params.get('page') === '2') return json({ users: [{ id: 1, provider: 'phone', name: 'Older farmer' }], hasMore: false });
@@ -689,6 +695,15 @@ test('Google admin can open the overview and review queues from their profile', 
   fireEvent.change(screen.getByRole('searchbox', { name: /Search by name/ }), { target: { value: 'A & B' } });
   await screen.findByText('No matching accounts');
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/admin/users?q=A+%26+B&provider=phone&page=1')).toBe(true);
+  fireEvent.change(screen.getByRole('combobox', { name: 'Order status' }), { target: { value: 'delivered' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Order type' }), { target: { value: 'demo' } });
+  expect(screen.getByRole('combobox', { name: 'Order status' })).toHaveValue('all');
+  expect(screen.queryByRole('option', { name: 'Delivered' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Order status' }), { target: { value: 'cancelled' } });
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Order ID' }), { target: { value: '#42' } });
+  fireEvent.click(await screen.findByText(/#42 · Cancelled · .*360/));
+  expect(screen.getByText(/Test compost.*5 kg.*180 × 2/)).toBeVisible();
+  expect(screen.getByText('Order placed', { selector: 'li span' })).toBeVisible();
 });
 
 test('dealer management searches the selected status and keeps rejected applications read-only', async () => {

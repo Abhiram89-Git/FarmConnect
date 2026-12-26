@@ -53,6 +53,16 @@ export function Failure({ error, retry }) {
   </p>
 }
 
+export function Pagination({ page, setPage, hasMore }) {
+  const { t } = useFarm()
+  if (page === 1 && !hasMore) return null
+  return <div className="trade-row">
+    <button className="trade-button" disabled={page === 1} onClick={() => setPage(page - 1)}>{t('Previous', 'முந்தைய', 'మునుపటి', 'पिछला')}</button>
+    <span>{t('Page', 'பக்கம்', 'పేజీ', 'पृष्ठ')} {page}</span>
+    <button className="trade-button" disabled={!hasMore} onClick={() => setPage(page + 1)}>{t('Next', 'அடுத்தது', 'తదుపరి', 'अगला')}</button>
+  </div>
+}
+
 export function Results({ result, children }) {
   const { t } = useFarm()
   if (result.error) return <Failure error={result.error} retry={result.retry} />

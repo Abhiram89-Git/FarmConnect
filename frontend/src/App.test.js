@@ -667,6 +667,11 @@ test('Google admin can open the overview and review queues from their profile', 
     if (url === '/api/session') return json({ user: { id: 9, phone: null, name: 'Reviewer', admin: true }, mode: 'firebase' });
     if (url === '/api/areas') return json(areas);
     if (url === '/api/admin/overview') return json({ accounts: 27, pendingDealers: 0, activeDealers: 2, dealerOrders: 4, demoOrders: 18 });
+    if (url.startsWith('/api/admin/analytics?')) {
+      const daily = [{ date: '2026-12-26', orders: 2, delivered: 1, deliveredValue: 540, cancelled: 1, demos: 3 }];
+      if (url.endsWith('days=30')) daily.unshift({ date: '2026-12-01', orders: 2, delivered: 1, deliveredValue: 180, cancelled: 0, demos: 0 });
+      return json({ daily });
+    }
     if (url.startsWith('/api/admin/orders?')) {
       const params = new URLSearchParams(url.split('?')[1]);
       const item = { id: 7, shop: 'Demo shop', name: ['Test compost'], pack: '5 kg', price: 180, quantity: 2 };
@@ -685,6 +690,10 @@ test('Google admin can open the overview and review queues from their profile', 
   render(<App />);
   fireEvent.click(await screen.findByRole('link', { name: 'Admin dashboard' }));
   expect(await screen.findByText('27')).toBeInTheDocument();
+  expect(await screen.findByText(/₹540/)).toBeVisible();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Analytics period' }), { target: { value: '30' } });
+  expect(await screen.findByText(/₹720/)).toBeVisible();
+  expect(screen.getByText('1 Dec')).toHaveAttribute('datetime', '2026-12-01');
   expect(await screen.findByText('No applications')).toBeInTheDocument();
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/dealer/moderation')).toBe(true);
   expect(await screen.findByText(/#11 · Test farmer/)).toBeInTheDocument();

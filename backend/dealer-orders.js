@@ -25,6 +25,35 @@ module.exports = function registerDealerOrders(app, db, requireUser, { checkoutE
     FROM dealer_orders o JOIN users u ON u.id=o."buyerId" WHERE o."dealerId"=? ORDER BY o.id DESC`);
   app.get('/api/dealer-orders', requireUser, async (req, res) => res.json(await buyers.all(req.user.id)));
 
+  app.get('/api/admin/analytics', requireUser, requireAdmin, async (req, res) => {
+    const { days = '7' } = req.query;
+    if (!['7', '30'].includes(days)) fail(400, 'Invalid analytics period.');
+    const day = 86400000;
+    const offset = 330 * 60000;
+    const now = Date.now();
+    const first = Math.floor((now + offset) / day) - Number(days) + 1;
+    const start = first * day - offset;
+    // Both databases use integer division for epoch milliseconds. Group by India calendar day.
+    const rows = await db.prepare(`SELECT (stamp + ${offset}) / ${day} AS bucket,
+      COUNT(*) FILTER (WHERE status <> 'demo') AS orders,
+      COUNT(*) FILTER (WHERE status = 'demo') AS demos,
+      COUNT(*) FILTER (WHERE status = 'cancelled') AS cancelled,
+      COUNT(*) FILTER (WHERE status = 'delivered') AS delivered,
+      SUM(CASE WHEN status = 'delivered' THEN amount ELSE 0 END) AS "deliveredValue"
+      FROM (
+        SELECT "placedAt" AS stamp, status, price * quantity AS amount
+        FROM dealer_orders WHERE "placedAt" BETWEEN ? AND ?
+        UNION ALL
+        SELECT "createdAt", 'demo', 0 FROM demo_orders WHERE "createdAt" BETWEEN ? AND ?
+      ) activity GROUP BY 1`).all(start, now, start, now);
+    const daily = Array.from({ length: Number(days) }, (_, i) => ({
+      date: new Date((first + i) * day).toISOString().slice(0, 10),
+      orders: 0, demos: 0, cancelled: 0, delivered: 0, deliveredValue: 0
+    }));
+    for (const { bucket, ...counts } of rows) Object.assign(daily[bucket - first], counts);
+    res.set('Cache-Control', 'no-store').json({ daily });
+  });
+
   app.get('/api/admin/orders', requireUser, requireAdmin, async (req, res) => {
     const { type, status = 'all', id, page = '1' } = req.query;
     if (!['dealer', 'demo'].includes(type)) fail(400, 'Invalid order type.');

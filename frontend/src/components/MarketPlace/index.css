@@ -85,6 +85,27 @@
   box-shadow: var(--shadow);
 }
 
+.analytics-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.analytics-totals div { padding: 12px; background: var(--surface-soft); border-radius: 12px; }
+.analytics-totals dd { margin: 6px 0 0; font-size: 1.35rem; font-weight: 700; color: var(--green); }
+.analytics-chart { max-height: 18rem; overflow: auto; font-variant-numeric: tabular-nums; }
+.analytics-chart > div {
+  display: grid;
+  grid-template-columns: 6rem 1fr 4rem;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.analytics-chart span { height: 12px; background: var(--surface-soft); border-radius: 8px; }
+.analytics-chart i { display: block; height: 100%; background: var(--green); border-radius: inherit; }
+.analytics-chart strong { text-align: end; }
+
 .admin-users {
   list-style: none;
   margin: 0;

@@ -331,6 +331,31 @@ async function checkoutShop(t, postgresPool) {
   return { ...shop, order };
 }
 
+test('admin analytics groups by IST placement day and values only delivered dealer orders', async t => {
+  const { buyer, owner, guest, admin, order, db } = await checkoutShop(t);
+  await guest('/admin/analytics', 'GET', undefined, 401);
+  await buyer('/admin/analytics', 'GET', undefined, 403);
+  await admin('/admin/analytics?days=365', 'GET', undefined, 400);
+  const { id } = await buyer('/dealer-orders', 'POST', order, 201);
+  const current = await admin('/admin/analytics');
+  assert.equal(current.daily.length, 7);
+  assert.equal(current.daily.at(-1).deliveredValue, 0);
+  for (const status of ['confirmed', 'dispatched', 'delivered']) {
+    await owner(`/dealer-orders/${id}`, 'PATCH', { status });
+  }
+  const firstDay = current.daily[0].date;
+  const midnight = Date.parse(`${firstDay}T00:00:00+05:30`);
+  const move = db.prepare('UPDATE dealer_orders SET placedAt=? WHERE id=?');
+  move.run(midnight, id);
+  const week = await admin('/admin/analytics?days=7');
+  assert.deepEqual(week.daily[0], { date: firstDay, orders: 1, demos: 0, delivered: 1, cancelled: 0, deliveredValue: 540 });
+  move.run(midnight - 1, id);
+  assert.ok((await admin('/admin/analytics')).daily.every(day => day.orders === 0));
+  const month = await admin('/admin/analytics?days=30');
+  assert.equal(month.daily.length, 30);
+  assert.equal(month.daily.at(-8).deliveredValue, 540);
+});
+
 test('PostgreSQL serves authenticated app workflows without opening SQLite or a remote connection', async t => {
   const { PGlite } = require('@electric-sql/pglite');
   const pg = new PGlite();
@@ -386,6 +411,11 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   await buyer(`/orders/${demo.id}/cancel`, 'POST', {});
   assert.deepEqual((await admin(`${demoPath}&status=placed`)).orders, []);
   assert.ok((await admin(`${demoPath}&status=cancelled`)).orders[0].cancelledAt);
+  const { daily } = await admin('/admin/analytics');
+  assert.equal(daily.reduce((n, day) => n + day.demos, 0), 1);
+  assert.equal(daily.reduce((n, day) => n + day.orders, 0), 1);
+  assert.equal(daily.reduce((n, day) => n + day.cancelled, 0), 1);
+  assert.ok(daily.every(day => day.deliveredValue === 0));
   assert.equal((await admin(`/admin/orders?type=dealer&id=${placed.id}`)).orders[0].shop, application.shop);
   const [alert] = await buyer('/notifications');
   await buyer('/notifications/read', 'PATCH', { through: alert.id });

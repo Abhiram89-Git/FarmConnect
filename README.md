@@ -274,6 +274,13 @@ and filter by Google or phone sign-in. The read-only directory shows the
 FarmConnect account ID, name, location and sign-in method, not contact
 details or Firebase identifiers.
 
+**Order analytics** shows the last 7 or 30 calendar days including today in
+India. Daily counts include all dealer orders placed that day, including
+cancellations. Delivered and cancelled counts use the current status of those
+orders. Delivered value uses the original pack price times quantity, not
+verified payments. Demo orders count separately and never contribute value.
+Use Refresh to reload the dashboard.
+
 **Order management** is read-only. Choose dealer or demo orders before
 searching by exact order ID (the two types have independent IDs). Filter
 by status and expand an order for the original products, quantities,

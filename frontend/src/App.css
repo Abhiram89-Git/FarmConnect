@@ -43,7 +43,7 @@ body.dark-mode .farm-app {
   color: inherit;
 }
 
-.farm-app :is(button, input, select, textarea, a):focus-visible {
+.farm-app :is(button, input, select, textarea, a, .input-shelf):focus-visible {
   outline: 2px solid var(--green);
   outline-offset: 4px;
 }

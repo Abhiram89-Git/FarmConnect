@@ -87,7 +87,10 @@ function Pack({ product, featured = false }) {
   const bag = product.pack.endsWith('kg')
   const color = ['#28644b', '#966022', '#805331', '#246476', '#285197', '#734782'][product.id - 1] || '#28644b'
   return <div className={`pack ${product.kind}`} aria-hidden="true">
-    <img loading={featured ? 'eager' : 'lazy'} src={`/products/${product.id}.jpg`} alt="" width="720" height="540" />
+    <picture>
+      <source type="image/avif" srcSet={`/products/${product.id}.avif`} />
+      <img loading={featured ? 'eager' : 'lazy'} src={`/products/${product.id}.jpg`} alt="" width="720" height="540" />
+    </picture>
     <PackageArt bag={bag} color={color} nutrient={product.kind === 'fertilizer'} label={product.pack} />
   </div>
 }
@@ -142,7 +145,8 @@ function InputReferences({ crop }) {
       'விளக்கப் படங்கள் மட்டுமே. விற்பனை அல்லது பரிந்துரை அல்ல. பயன்படுத்துமுன் அங்கீகரிக்கப்பட்ட லேபிளையும் வேளாண் நிபுணரையும் சரிபார்க்கவும்.',
       'ఇవి సూచన చిత్రాలు మాత్రమే, అమ్మకాలు లేదా సిఫార్సులు కావు. ప్రస్తుత లేబుల్ చూసి స్థానిక వ్యవసాయ నిపుణుడిని సంప్రదించండి.',
       'चित्र केवल जानकारी के लिए हैं, बिक्री या सलाह नहीं। उपयोग से पहले स्वीकृत लेबल जाँचें और स्थानीय कृषि विशेषज्ञ से पूछें।')}</small>
-    <div className={crop ? 'trade-grid' : 'input-shelf'}>
+    <div className={crop ? 'trade-grid' : 'input-shelf'} role="group" aria-labelledby="input-references"
+      tabIndex={crop ? undefined : 0}>
       {matches.map(([name, type, crops]) => <article key={name} className="trade-panel trade-stack">
         <div className={`input-art ${type}`} role="img" aria-label={name}>
           <CropPicture crop={crop || crops[0]} name={names[crop || crops[0]]} />

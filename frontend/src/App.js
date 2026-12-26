@@ -35,6 +35,7 @@ function AppLayout() {
   const feed = useNotifications(user?.id)
   const notifications = t('Notifications','அறிவிப்புகள்','నోటిఫికేషన్లు','सूचनाएँ')
   const [largeText, setLargeText] = useState(() => localStorage.getItem('farmLargeText') === 'true')
+  const textSymbol = largeText ? 'A−' : 'A+'
   const textLabel = t('Large text','பெரிய எழுத்து','పెద్ద అక్షరాలు','बड़े अक्षर')
   const pages = [
     { path: '/', label: t('Home','முகப்பு','హోమ్','होम'), icon: House },
@@ -84,10 +85,10 @@ function AppLayout() {
             ))}
           </nav>
           <div className="account-links">
-            <button className="text-size" aria-label={textLabel} title={textLabel} aria-pressed={largeText} onClick={() => {
+            <button className="text-size" aria-label={`${textSymbol} ${textLabel}`} title={textLabel} aria-pressed={largeText} onClick={() => {
               localStorage.setItem('farmLargeText', String(!largeText))
               setLargeText(!largeText)
-            }}>{largeText ? 'A−' : 'A+'}</button>
+            }}>{textSymbol}</button>
             <select aria-label={t('Language','மொழி','భాష','भाषा')} value={lang} onChange={event => setLang(event.target.value)}>
               {Object.entries(languages).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
             </select>

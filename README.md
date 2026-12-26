@@ -88,7 +88,9 @@ can sign in to test accounts. Local mode refuses production startup.
    defined in `backend/shop.js`. Changing districts can block checkout for unavailable items.
    In Tools, choose **Offer a service** and post one listing per tool with
    the operator's rate per acre or hour, including the operator. **Browse by tool**
-   shows the range of matching offers by unit. The separate [Tamil Nadu
+   shows illustrated cards with matching service counts and rate ranges.
+   Scroll across or choose **View all**, then filter by tool and **Per acre**
+   or **Per hour**. Select a tool again to remove just that filter. The separate [Tamil Nadu
    Agricultural Engineering Department schedule](https://aed.tn.gov.in/en/services/evaadagai/land-developement/)
    is an undated reference, not a local operator quote. It never sets booking totals.
    Machinery references for the illustrations (TNAU AgriTech):
@@ -569,7 +571,8 @@ Tamil Nadu Agricultural University sources:
 
 ### Demo catalog images
 
-The six local JPEGs in `frontend/public/products` are cropped, illustrative
+The shop serves AVIF images with JPEG fallbacks at 720 × 540 pixels.
+The six images in `frontend/public/products` are cropped, illustrative
 photos from [WordPress Photos](https://wordpress.org/photos/) and Wikimedia
 Commons (CC0). Pack graphics are original. Sources in product ID order:
 [seedling](https://wordpress.org/photos/photo/739699184e/),

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarDays, RefreshCw } from 'lucide-react'
+import { CalendarDays, MapPin, RefreshCw } from 'lucide-react'
 import { api, useFarm } from '../../Farm'
 import { Listings } from '../MarketPlace'
 import { Call, Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
@@ -47,7 +47,7 @@ function BookingForm({ item, refresh }) {
       {open ? t('Close', 'மூடு', 'మూసివేయండి', 'बंद करें')
         : t('Request service', 'சேவை கோருக', 'సేవ కోరండి', 'सेवा का अनुरोध करें')}
     </button>
-    {open && <form onSubmit={submit} className="trade-stack">
+    {open && <form onSubmit={submit} className="trade-stack booking-form">
       <label>{hourly ? t('Hours needed','தேவையான மணிநேரம்','అవసరమైన గంటలు','आवश्यक घंटे') : t('Area in acres', 'பரப்பு (ஏக்கர்)', 'విస్తీర్ణం (ఎకరాలు)', 'क्षेत्रफल (एकड़)')}
         <input type="number" inputMode="decimal" min="0.01" step="0.01" required value={amount} onChange={e => setAmount(e.target.value)} />
       </label>
@@ -61,7 +61,7 @@ function BookingForm({ item, refresh }) {
       </label>
       <small>{t('The operator sees your farm location. After approval, call to agree on a time.', 'இயக்குநர் வயல் இடத்தைப் பார்ப்பார். ஒப்புதலுக்குப் பின் அழைத்து நேரம் முடிவு செய்யவும்.', 'ఆపరేటర్‌కు పొలం ప్రదేశం కనిపిస్తుంది. ఆమోదం తర్వాత కాల్ చేసి సమయం నిర్ణయించండి.', 'चालक को खेत का स्थान दिखेगा। मंज़ूरी के बाद फ़ोन पर समय तय करें।')}</small>
       <Failure error={error} />
-      <button disabled={busy || !valid || !location.trim()} className="trade-button">
+      <button disabled={busy || !valid || !location.trim()} className="trade-button trade-primary">
         {t('Send request', 'கோரிக்கையை அனுப்பு', 'అభ్యర్థన పంపండి', 'अनुरोध भेजें')}
       </button>
     </form>}
@@ -87,17 +87,19 @@ function Request({ booking, refresh, machines }) {
       refresh()
     })
   }
-  return <article className="trade-panel trade-card">
+  return <article className="trade-panel trade-card booking-card">
     <div className="trade-row">
       <h3>{title}</h3>
       <span className={`rental-status rental-${status}`}>{statuses[status]}</span>
     </div>
     <span>{owner ? t('Requested by', 'கோரியவர்', 'అభ్యర్థించినవారు', 'अनुरोधकर्ता')
       : t('Owner', 'உரிமையாளர்', 'యజమాని', 'मालिक')}: {otherName}</span>
-    <span><time dateTime={startDate}>{dates.format(new Date(startDate))}</time>{booking.unit === 'day' && <> – <time dateTime={endDate}>{dates.format(new Date(endDate))}</time></>}</span>
+    <div className="trade-row"><CalendarDays size={18} aria-hidden="true" />
+      <time dateTime={startDate}>{dates.format(new Date(startDate))}</time>{booking.unit === 'day' && <> – <time dateTime={endDate}>{dates.format(new Date(endDate))}</time></>}
+    </div>
     {booking.unit === 'day' ? <DailyEstimate {...booking} /> : <>
       {Object.hasOwn(machines, booking.machine) && <span>{machines[booking.machine]}</span>}
-      <span>{booking.location}</span>
+      <div className="trade-row"><MapPin size={18} aria-hidden="true" />{booking.location}</div>
       <strong>{booking.unit === 'hour' ? `${booking.hours} ${t('hours','மணி','గంటలు','घंटे')}` : `${booking.acres} ${t('acres','ஏக்கர்','ఎకరాలు','एकड़')}`} × {rupees(booking.price, lang)} = {rupees(booking.total, lang)}</strong>
       {status === 'approved' && <small>{t('Call to confirm the time.', 'அழைத்து நேரத்தை உறுதி செய்யவும்.', 'ఫోన్ చేసి సమయం నిర్ధారించండి.', 'फ़ोन पर समय तय करें।')}</small>}
     </>}

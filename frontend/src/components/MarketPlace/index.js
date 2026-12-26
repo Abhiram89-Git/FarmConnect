@@ -187,6 +187,39 @@ function ToolRates({ listings }) {
   })
 }
 
+function ToolBrowser({ machines, listings, tool, setTool, unit, setUnit }) {
+  const { t } = useFarm()
+  const [expanded, setExpanded] = useState(false)
+  const units = [
+    ['', t('All rates','அனைத்து கட்டணங்கள்','అన్ని ధరలు','सभी दरें')],
+    ['acre', t('Per acre','ஏக்கருக்கு','ఎకరానికి','प्रति एकड़')],
+    ['hour', t('Per hour','மணிநேரத்திற்கு','గంటకు','प्रति घंटा')]
+  ]
+  return <>
+    <div className="trade-row">
+      <h2 id="tool-browser">{t('Browse by tool','கருவி வாரியாகப் பார்க்க','పరికరం ప్రకారం చూడండి','यंत्र के अनुसार देखें')}</h2>
+      <button className="trade-button" aria-expanded={expanded} aria-controls="tool-options" onClick={() => setExpanded(!expanded)}>
+        {expanded ? t('Compact view','சுருக்கமாக','సంక్షిప్త వీక్షణ','संक्षिप्त दृश्य')
+          : `${t('View all','அனைத்தையும் காண்க','అన్నీ చూడండి','सभी देखें')} (${Object.keys(machines).length})`}
+      </button>
+    </div>
+    <div className="trade-row rate-options" role="group" aria-label={t('Rate type','கட்டண வகை','ధర రకం','दर का प्रकार')}>
+      {units.map(([value, label]) => <button key={value} className={`trade-button${value === unit ? ' trade-primary' : ''}`}
+        aria-pressed={value === unit} onClick={() => setUnit(value)}>{label}</button>)}
+    </div>
+    <div id="tool-options" role="group" aria-labelledby="tool-browser" className={`machine-grid${expanded ? ' machine-expanded' : ''}`}>
+      {Object.entries(machines).map(([id, name]) => {
+        const offers = listings?.filter(row => row.machine === id)
+        return <button key={id} className="trade-panel machine-card" aria-pressed={tool === id} onClick={() => setTool(tool === id ? '' : id)}>
+          <MachineImage id={id} name={name} />
+          <span>{name}{offers && ` (${offers.length})`}</span>
+          {offers && <ToolRates listings={offers} />}
+        </button>
+      })}
+    </div>
+  </>
+}
+
 export function Listings({ kind, renderBooking, onRemoved, machines }) {
   const { user, t, area, mode } = useFarm()
   const [search] = useSearchParams()
@@ -202,14 +235,17 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
   const params = new URLSearchParams({ kind, q: query.trim(), state: state.trim(), district: district.trim() })
   const result = useResults(`/listings?${params}`, revision, 250)
   const [tool, setTool] = useState('')
+  const [unit, setUnit] = useState('')
   const [selectedCrop, setSelectedCrop] = useState('')
-  const matching = (result.rows || []).filter(row => (!mine || row.ownerId === user?.id) && (!selectedCrop || row.crop === selectedCrop))
+  const matching = (result.rows || []).filter(row => (!mine || row.ownerId === user?.id) &&
+    (!selectedCrop || row.crop === selectedCrop) && (!unit || row.unit === unit))
   const items = tool ? matching.filter(row => row.machine === tool) : matching
   const crop = kind === 'crop'
   const createLabel = crop ? t('Sell a crop', 'பயிர் விற்க', 'పంట అమ్మండి', 'फ़सल बेचें')
     : t('Offer a service', 'சேவை வழங்கு', 'సేవ అందించండి', 'सेवा दें')
   function reset() {
     setTool('')
+    setUnit('')
     setSelectedCrop('')
     setQuery('')
     setState('')
@@ -247,15 +283,7 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
     }} />}
     <div className="trade-panel trade-stack" role="search">
       {crop && <CropPicker marketplace value={selectedCrop} onChange={setSelectedCrop} />}
-      {!crop && <details className="rental-guide">
-        <summary>{tool ? machines[tool] : t('Browse by tool','கருவி வாரியாகப் பார்க்க','పరికరం ప్రకారం చూడండి','यंत्र के अनुसार देखें')}</summary>
-        <div className="trade-grid machine-grid">{Object.entries(machines).map(([id, name]) =>
-          <button key={id} className="trade-panel machine-card" aria-pressed={tool === id} onClick={() => setTool(tool === id ? '' : id)}>
-            <MachineImage id={id} name={name} />
-            <span>{name}</span>
-            {result.rows && <ToolRates listings={matching.filter(row => row.machine === id)} />}
-          </button>)}</div>
-      </details>}
+      {!crop && <ToolBrowser machines={machines} listings={result.rows && matching} tool={tool} setTool={setTool} unit={unit} setUnit={setUnit} />}
       <div className="trade-fields trade-filters">
         <VoiceSearch value={query} onChange={setQuery} suggestions={matchingNames(items.map(item => item.title), query)} label={crop
           ? t('Search crops', 'பயிர்களைத் தேடு', 'పంటలు వెతకండి', 'फ़सलें खोजें')
@@ -274,7 +302,20 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
     {notice && <strong role="status">{notice === 'added'
       ? t('Listing published.', 'விளம்பரம் வெளியிடப்பட்டது.', 'ప్రకటన ప్రచురించబడింది.', 'विज्ञापन प्रकाशित हुआ।')
       : t('Listing deactivated.', 'விளம்பரம் நிறுத்தப்பட்டது.', 'ప్రకటన నిలిపివేయబడింది.', 'विज्ञापन हटा दिया गया।')}</strong>}
+    {!crop && result.rows && <div className="trade-row service-count" role="status">
+      <strong>{t('Matching services','பொருந்தும் சேவைகள்','సరిపోలే సేవలు','मेल खाती सेवाएँ')}: {items.length}</strong>
+      {tool && <button className="trade-button" onClick={() => setTool('')}>
+        {t('Remove filter','வடிகட்டியை நீக்கு','ఫిల్టర్ తొలగించండి','फ़िल्टर हटाएँ')}: {machines[tool]} ×
+      </button>}
+    </div>}
     <Results result={result}>{() => {
+      if (!crop && !items.length) return <div className="trade-empty">
+        <h3>{t('No matching services','பொருந்தும் சேவைகள் இல்லை','సరిపోలే సేవలు లేవు','कोई सेवा नहीं मिली')}</h3>
+        <p>{t('Try another tool, rate or district, or clear the filters.',
+          'வேறு கருவி, கட்டணம் அல்லது மாவட்டத்தைத் தேர்வு செய்யவும் அல்லது வடிகட்டிகளை நீக்கவும்.',
+          'మరో పరికరం, ధర లేదా జిల్లాను ఎంచుకోండి లేదా ఫిల్టర్లను తొలగించండి.',
+          'दूसरा यंत्र, दर या ज़िला चुनें या फ़िल्टर हटाएँ।')}</p>
+      </div>
       return items.length ? <div className="trade-grid">
         {items.map(item => <Listing key={item.id} item={item} machines={machines} renderBooking={renderBooking} onRemoved={() => {
           reload('removed')

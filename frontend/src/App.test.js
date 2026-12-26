@@ -616,7 +616,9 @@ test('PIN search keeps dealer contact separate from the demo cart', async () => 
   expect(screen.getByText('Licence manually reviewed')).toBeInTheDocument();
   expect(screen.queryByText(/Buy now/)).not.toBeInTheDocument();
   expect(screen.getByText('Matching products: 1 · PIN 507001')).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: /Crop input guide/ })).toHaveAttribute('tabindex', '0');
   fireEvent.click(screen.getByRole('button', { name: 'Chilli' }));
+  expect(screen.getByRole('group', { name: /Crop input guide/ })).not.toHaveAttribute('tabindex');
   expect(screen.getByRole('img', { name: 'Spinetoram 11.7% SC' })).toBeInTheDocument();
   expect(screen.queryByText('TNAU Cotton Plus')).toBeNull();
   expect(screen.queryByAltText('Compost')).toBeNull();
@@ -1150,8 +1152,7 @@ test('tool illustrations do not advertise prices without an operator', async () 
     throw new Error(url);
   });
   render(<App />);
-  expect(await screen.findByText('No matching listings yet.')).toBeInTheDocument();
-  fireEvent.click(screen.getByText('Browse by tool'));
+  expect(await screen.findByText('No matching services')).toBeInTheDocument();
   expect(screen.getByRole('img', { name: 'Tractor cultivation' })).toBeInTheDocument();
   const tractor = screen.getByRole('button', { name: /Tractor cultivation/ });
   expect(tractor).toHaveTextContent('No matching rate');
@@ -1159,6 +1160,37 @@ test('tool illustrations do not advertise prices without an operator', async () 
   expect(screen.getByText('Tamil Nadu · Government hire rates')).toBeInTheDocument();
   expect(screen.getByText('₹500 / hour')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Request service' })).toBeNull();
+});
+
+test('tool and rate filters narrow service counts and prices together', async () => {
+  window.history.replaceState({}, '', '/tools');
+  const service = { kind: 'equipment', ownerId: 1, machine: 'tractor', unit: 'acre', price: 800 };
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ mode: 'local', user: null });
+    if (url.startsWith('/api/listings?')) return json([
+      { ...service, id: 1, title: 'Field preparation' },
+      { ...service, id: 2, title: 'Hourly tractor', unit: 'hour', price: 450 },
+      { ...service, id: 3, title: 'Weeding', machine: 'rotary' },
+    ]);
+    throw new Error(url);
+  });
+  render(<App />);
+  await screen.findByText('Matching services: 3');
+  fireEvent.click(screen.getByRole('button', { name: 'Per acre' }));
+  const tractor = screen.getByRole('button', { name: /Tractor cultivation/ });
+  expect(tractor).toHaveTextContent('Tractor cultivation (1)');
+  expect(tractor).not.toHaveTextContent('₹450');
+  fireEvent.click(tractor);
+  expect(screen.getByText('Matching services: 1')).toBeInTheDocument();
+  expect(screen.getByText('Field preparation')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Per hour' }));
+  expect(screen.queryByText('Field preparation')).toBeNull();
+  expect(screen.getByText('Hourly tractor')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Power rotary weeder/ }));
+  expect(screen.getByText('No matching services')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(await screen.findByText('Matching services: 3')).toBeInTheDocument();
 });
 
 test('operator publishes a tool-specific service rate instead of a daily price', async () => {

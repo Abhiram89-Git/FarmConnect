@@ -781,6 +781,11 @@ SMS, weather and AI quotas and terms are independent of hosting.
    requires PostgreSQL. Never set `POSTGRES_MIGRATION_URL`, expose database
    settings via `REACT_APP_`, or commit secrets. Leave `DEALER_COD_ENABLED`
    false. Do not enable local OTP.
+   If the API returns `Database configuration unavailable`, check the `api`
+   function logs. `POSTGRES_URL_MISSING` means the production function did
+   not receive a value; `POSTGRES_URL_INVALID` means it could not parse the
+   value as a URL. Check the Functions scope and production context, then
+   deploy again after changes. Never share the connection string.
 3. Verify `/api/health`, `/api/ready`, `/api/session` and a direct refresh
    of `/tools` on the new `netlify.app` URL. For Google sign-in, authorize
    that hostname in Firebase and configure `FIREBASE_PROJECT_ID`,

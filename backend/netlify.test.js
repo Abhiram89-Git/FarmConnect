@@ -4,7 +4,7 @@ const database = require('./database');
 
 test('Netlify preserves listing queries, JPEG bytes and secure sign-out cookies', async t => {
   const env = process.env;
-  process.env = { ...env, FIREBASE_PROJECT_ID: '' };
+  process.env = { ...env, FIREBASE_PROJECT_ID: '', POSTGRES_URL: 'postgres://pilot@db.invalid/test' };
   t.after(() => { process.env = env; });
   const photo = Buffer.from([255, 216, 255, 217]);
   const queries = [];
@@ -16,6 +16,18 @@ test('Netlify preserves listing queries, JPEG bytes and secure sign-out cookies'
   }));
   const { handler } = require('./netlify/functions/api');
   const headers = { 'x-nf-client-connection-ip': '192.0.2.1', 'x-farmconnect': '1' };
+  const log = t.mock.method(console, 'error', () => {});
+  const validUrl = process.env.POSTGRES_URL;
+  delete process.env.POSTGRES_URL;
+  const check = () => handler({ path: '/api/ready', httpMethod: 'GET', headers }, {});
+  assert.equal((await check()).statusCode, 503);
+  process.env.POSTGRES_URL = 'not a valid URL';
+  const invalid = await check();
+  assert.equal(invalid.statusCode, 503);
+  assert.deepEqual(JSON.parse(invalid.body), { error: 'Database configuration unavailable.' });
+  assert.deepEqual(log.mock.calls.map(call => call.arguments), [['POSTGRES_URL_MISSING'], ['POSTGRES_URL_INVALID']]);
+  log.mock.restore();
+  process.env.POSTGRES_URL = validUrl;
   const listings = await handler({
     path: '/api/listings', httpMethod: 'GET', headers,
     queryStringParameters: { kind: 'equipment', q: 'seed drill' }

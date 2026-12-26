@@ -163,4 +163,9 @@ function registerAccount(app, db, local, deliverCode = code => console.log(`Loca
   return requireUser;
 }
 
-module.exports = { registerAccount, requirePhone, fail, text };
+function requireAdmin(req, res, next) {
+  if (req.user.admin !== true) fail(403, 'Admin access required.');
+  next();
+}
+
+module.exports = { registerAccount, requirePhone, requireAdmin, fail, text };

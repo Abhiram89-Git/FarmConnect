@@ -94,11 +94,18 @@ export function Notifications({ feed, title }) {
       <small>{!weatherNotice.read && `${t('Unread','படிக்காதது','చదవలేదు','अपठित')} · `}{weatherNotice.time.replace('T', ' ')}</small>
     </article>}
     {feed.rows?.map(row => {
+      const timestamp = <small>{!row.readAt && `${t('Unread','படிக்காதது','చదవలేదు','अपठित')} · `}{new Date(row.createdAt).toLocaleString(`${lang}-IN`)}</small>
+      const className = `trade-panel notification-row${row.readAt ? '' : ' unread'}`
+      if (row.audience === 'announcement') return <article key={row.id} className={className}>
+        <strong>{t('FarmConnect announcement','FarmConnect அறிவிப்பு','FarmConnect ప్రకటన','FarmConnect घोषणा')}</strong>
+        <p className="announcement-message">{row.announcement}</p>
+        {timestamp}
+      </article>
       const seller = row.audience === 'seller'
       const message = seller && row.stage === 'placed' ? t('New customer order','புதிய வாடிக்கையாளர் ஆர்டர்','కొత్త కస్టమర్ ఆర్డర్','नया ग्राहक ऑर्डर') : messages[row.stage]
-      return <Link key={row.id} className={`trade-panel notification-row${row.readAt ? '' : ' unread'}`} to={seller ? '/dealer' : '/orders'}>
+      return <Link key={row.id} className={className} to={seller ? '/dealer' : '/orders'}>
         <strong>{row.audience === 'demo' && `${t('Test','சோதனை','పరీక్ష','टेस्ट')} · `}{message} #{row.orderId}</strong>
-        <small>{!row.readAt && `${t('Unread','படிக்காதது','చదవలేదు','अपठित')} · `}{new Date(row.createdAt).toLocaleString(`${lang}-IN`)}</small>
+        {timestamp}
       </Link>
     })}
   </section>

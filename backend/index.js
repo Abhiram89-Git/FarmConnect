@@ -71,6 +71,7 @@ function createApp({ database, local = false, deliverCode, postgresPool } = {}) 
     try {
       // Probe real tables without reading account details or writing on every poll.
       await db.prepare('SELECT EXISTS(SELECT 1 FROM users), EXISTS(SELECT 1 FROM sessions)').get();
+      if (db.postgres) await db.prepare('SELECT announcement, "broadcastId" FROM order_notifications LIMIT 0').get();
       if (db.postgres && app.locals.googleEnabled) {
         await db.prepare('SELECT "googleId" FROM users LIMIT 0').get();
       }

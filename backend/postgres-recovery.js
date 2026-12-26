@@ -54,6 +54,9 @@ async function restore(folder, target) {
     const columns = entry.columns.slice();
     // Phone-only backups predate the nullable Google identity.
     if (table === 'users' && !columns.includes('googleId')) columns.push('googleId');
+    if (table === 'order_notifications' && !columns.includes('announcement') && !columns.includes('broadcastId')) {
+      columns.push('announcement', 'broadcastId');
+    }
     if (JSON.stringify(fields.map(field => field.name).sort()) !== JSON.stringify(columns.sort())) {
       throw new Error(`Schema mismatch: ${table}`);
     }

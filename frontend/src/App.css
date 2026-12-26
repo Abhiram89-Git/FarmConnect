@@ -229,7 +229,8 @@ body.dark-mode .farm-app {
   color: var(--ink);
   text-decoration: none;
 }
-.notification-row:hover strong { text-decoration: underline; }
+a.notification-row:hover strong { text-decoration: underline; }
+.announcement-message { white-space: pre-wrap; overflow-wrap: anywhere; }
 .notification-row small { color: var(--muted); }
 .notification-row.unread { border-left: 5px solid var(--green); background: var(--surface-soft); }
 

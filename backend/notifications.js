@@ -1,13 +1,28 @@
-const { fail } = require('./account');
+const { fail, requireAdmin, text } = require('./account');
+const { transaction } = require('./database');
 
-module.exports = function registerNotifications(app, db, requireUser) {
-  if (!db.postgres) {
+function setupInbox(db) {
+  const columns = db.prepare('PRAGMA table_info(order_notifications)').all();
+  const migrate = columns.length && !columns.some(column => column.name === 'announcement');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (migrate) db.exec(`DROP TRIGGER IF EXISTS demo_order_placed;
+      DROP TRIGGER IF EXISTS demo_order_cancelled;
+      DROP TRIGGER IF EXISTS dealer_order_placed;
+      ALTER TABLE order_notifications RENAME TO previous_inbox;`);
     db.exec(`CREATE TABLE IF NOT EXISTS order_notifications (
       id INTEGER PRIMARY KEY, userId INTEGER NOT NULL REFERENCES users(id),
-      orderId INTEGER NOT NULL, audience TEXT NOT NULL, stage TEXT NOT NULL,
-      createdAt INTEGER NOT NULL, readAt INTEGER
-    );
-    CREATE INDEX IF NOT EXISTS notification_inbox ON order_notifications(userId,id);
+      orderId INTEGER, audience TEXT NOT NULL, stage TEXT NOT NULL,
+      createdAt INTEGER NOT NULL, readAt INTEGER, announcement TEXT, broadcastId TEXT,
+      UNIQUE(broadcastId,userId),
+      CHECK ((audience='announcement' AND orderId IS NULL AND announcement IS NOT NULL AND broadcastId IS NOT NULL)
+        OR (audience<>'announcement' AND orderId IS NOT NULL AND announcement IS NULL AND broadcastId IS NULL))
+    );`);
+    if (migrate) db.exec(`INSERT INTO order_notifications(id,userId,orderId,audience,stage,createdAt,readAt)
+      SELECT id,userId,orderId,audience,stage,createdAt,readAt FROM previous_inbox;
+      DROP TABLE previous_inbox;`);
+    db.exec(`CREATE INDEX IF NOT EXISTS notification_inbox ON order_notifications(userId,id);
+
     CREATE TRIGGER IF NOT EXISTS demo_order_placed AFTER INSERT ON demo_orders
     BEGIN
       INSERT INTO order_notifications(userId,orderId,audience,stage,createdAt)
@@ -25,13 +40,43 @@ module.exports = function registerNotifications(app, db, requireUser) {
       VALUES(NEW.buyerId,NEW.id,'buyer','placed',NEW.placedAt),
         ((SELECT userId FROM dealers WHERE id=NEW.dealerId),NEW.id,'seller','placed',NEW.placedAt);
     END;`);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
   }
+}
+
+module.exports = function registerNotifications(app, db, requireUser) {
+  if (!db.postgres) setupInbox(db);
+  app.post('/api/admin/announcements', requireUser, requireAdmin, async (req, res) => {
+    const message = text(req.body.message, 'announcement', 500);
+    const { requestId, confirmed } = req.body;
+    if (confirmed !== true || typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/i.test(requestId)) {
+      fail(400, 'Confirm the announcement before sending.');
+    }
+    const key = `${req.user.id}:${requestId}`;
+    const recipients = await transaction(db, 'announcements', async db => {
+      // Retrying a send must not include accounts created after the original broadcast.
+      const previous = await db.prepare(`SELECT announcement, COUNT(*) AS recipients FROM order_notifications
+        WHERE "broadcastId"=? GROUP BY announcement`).get(key);
+      if (previous) {
+        if (previous.announcement !== message) fail(409, 'Announcement reference already used.');
+        return previous.recipients;
+      }
+      const result = await db.prepare(`INSERT INTO order_notifications("userId",audience,stage,"createdAt",announcement,"broadcastId")
+        SELECT id,'announcement','published',?,?,? FROM users`).run(Date.now(), message, key);
+      return result.changes;
+    });
+    res.json({ recipients });
+  });
+
   app.get('/api/notifications', requireUser, async (req, res) => {
-    const rows = await db.prepare(`SELECT id,"orderId",audience,stage,"createdAt","readAt" FROM order_notifications
+    const rows = await db.prepare(`SELECT id,"orderId",audience,stage,"createdAt","readAt",announcement FROM order_notifications
       WHERE "userId"=? AND ("readAt" IS NULL OR id IN (
         SELECT id FROM order_notifications WHERE "userId"=? ORDER BY id DESC LIMIT 30
       )) ORDER BY id DESC`).all(req.user.id, req.user.id);
-    res.json(rows);
+    res.json(rows.map(({ announcement, ...row }) => announcement === null ? row : { ...row, announcement }));
   });
 
   app.patch('/api/notifications/read', requireUser, async (req, res) => {

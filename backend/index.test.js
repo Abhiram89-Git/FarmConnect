@@ -331,6 +331,53 @@ async function checkoutShop(t, postgresPool) {
   return { ...shop, order };
 }
 
+test('confirmed announcements reach current accounts once with independent read receipts', async t => {
+  const { admin, buyer, owner, guest } = await approvedShop(t);
+  const path = '/admin/announcements';
+  const body = { message: 'Market update', confirmed: true, requestId: crypto.randomUUID() };
+  await guest(path, 'POST', body, 401);
+  await buyer(path, 'POST', body, 403);
+  await admin(path, 'POST', { ...body, confirmed: false }, 400);
+  for (const message of [' ', 'a'.repeat(501)]) await admin(path, 'POST', { ...body, message }, 400);
+  assert.deepEqual(await admin('/notifications'), []);
+  assert.deepEqual(await admin(path, 'POST', body), { recipients: 3 });
+  await guest('/auth/firebase', 'POST', { token: '+919000000003' });
+  assert.deepEqual(await admin(path, 'POST', body), { recipients: 3 });
+  await admin(path, 'POST', { ...body, message: 'Changed' }, 409);
+  assert.deepEqual(await guest('/notifications'), []);
+  for (const call of [buyer, owner, admin]) {
+    const rows = await call('/notifications');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].announcement, body.message);
+    assert.equal(rows[0].audience, 'announcement');
+    assert.equal(rows[0].broadcastId, undefined);
+    assert.equal(rows[0].readAt, null);
+    if (call === buyer) await buyer('/notifications/read', 'PATCH', { through: rows[0].id });
+  }
+  assert.ok((await buyer('/notifications'))[0].readAt);
+});
+
+test('SQLite upgrades an existing inbox without losing order alerts or triggers', t => {
+  const root = mkdtempSync(join(tmpdir(), 'farm-inbox-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = join(root, 'test.db');
+  const db = createApp({ database: file, local: true }).locals.db;
+  db.exec(`DROP TABLE order_notifications;
+    CREATE TABLE order_notifications(id INTEGER PRIMARY KEY,userId INTEGER,orderId INTEGER NOT NULL,
+      audience TEXT,stage TEXT,createdAt INTEGER,readAt INTEGER);
+    INSERT INTO users(phone) VALUES ('fictional');
+    INSERT INTO order_notifications VALUES (8,1,2,'demo','placed',100,200);`);
+  db.close();
+  const upgraded = createApp({ database: file, local: true }).locals.db;
+  try {
+    upgraded.exec(`INSERT INTO demo_orders(userId,address,pin,items,total,createdAt) VALUES(1,'Test','507001','[]',100,300)`);
+    assert.equal(upgraded.prepare('SELECT readAt FROM order_notifications WHERE id=8').get().readAt, 200);
+    assert.equal(upgraded.prepare('SELECT stage FROM order_notifications WHERE id=9').get().stage, 'placed');
+  } finally {
+    upgraded.close();
+  }
+});
+
 test('admin analytics groups by IST placement day and values only delivered dealer orders', async t => {
   const { buyer, owner, guest, admin, order, db } = await checkoutShop(t);
   await guest('/admin/analytics', 'GET', undefined, 401);
@@ -449,6 +496,9 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   assert.equal(google.phone, null);
   await guest('/profile', 'PUT', profile);
   assert.equal((await guest('/session')).user.name, profile.name);
+  const broadcast = { confirmed: true, requestId: crypto.randomUUID(), message: 'మార్కెట్ సమాచారం' };
+  assert.deepEqual(await admin('/admin/announcements', 'POST', broadcast), { recipients: 4 });
+  assert.equal((await guest('/notifications'))[0].announcement, broadcast.message);
   const directory = await admin(`/admin/users?provider=google&q=${encodeURIComponent(profile.district)}`);
   assert.deepEqual(directory.users.map(row => row.id), [google.id]);
   const phones = await admin('/admin/users?provider=phone');

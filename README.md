@@ -467,13 +467,26 @@ Turning the flag off stops new orders without hiding existing deliveries.
   Seller access to buyer delivery details ends at cancellation or delivery.
   Order records including addresses remain in the selected database and its backups.
 
-### In-app order notifications
+### Announcements and in-app order notifications
+
+Before deploying announcements to an **existing PostgreSQL database**, take
+and verify a fresh data backup, then run [postgres-announcements.sql](backend/postgres-announcements.sql)
+once as the schema owner. Do not rerun the fresh schema initializer. SQLite
+migrates the inbox automatically. Deploy the backend and check readiness
+before sending anything. No new environment settings are needed.
+
+In **Admin dashboard > Announcements**, preview up to 500 characters of
+plain text, then explicitly confirm to send. All accounts present at send
+time, including admins, receive the same text in their inbox. Messages are
+not automatically translated. Later registrations do not receive old
+broadcasts. Retrying from the same preview does not duplicate delivery.
+There is no recall. Use an isolated test database for practice.
 
 Signed-in users can open the header bell to see unread alerts and the 30
 most recent notifications. Buyers receive placement, confirmation, dispatch,
 delivery and seller cancellation updates. Sellers receive new orders and
 buyer cancellations. Test order placements and cancellations are labelled
-separately. Each entry opens My orders or the dealer dashboard.
+separately. Order entries open My orders or the dealer dashboard.
 
 **Mark all as read** applies only through the newest displayed alert and
 syncs across devices. The bell checks on navigation, when the tab becomes

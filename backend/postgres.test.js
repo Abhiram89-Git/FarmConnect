@@ -54,6 +54,32 @@ test('Google migration preserves existing phone accounts and enforces separate u
   await assert.rejects(pg.exec(`UPDATE farmconnect.users SET phone='other' WHERE id=2`), { code: '23514' });
 });
 
+test('announcement migration preserves existing order references and read times', async t => {
+  const pg = new PGlite();
+  t.after(() => pg.close());
+  await pg.exec(`CREATE SCHEMA farmconnect;
+    CREATE TABLE farmconnect.order_notifications ("userId" bigint, "orderId" bigint NOT NULL, audience text, "readAt" bigint);
+    INSERT INTO farmconnect.order_notifications VALUES (1,2,'buyer',300)`);
+  await pg.exec(readFileSync(join(__dirname, 'postgres-announcements.sql'), 'utf8'));
+  await pg.exec(`INSERT INTO farmconnect.order_notifications ("userId",audience,announcement,"broadcastId")
+    VALUES (1,'announcement','Update','test')`);
+  assert.deepEqual((await pg.query(`SELECT "orderId","readAt" FROM farmconnect.order_notifications WHERE audience='buyer'`)).rows,
+    [{ orderId: 2, readAt: 300 }]);
+});
+
+test('a pre-announcement inbox can be backed up and verified before migrating', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'farmconnect-old-inbox-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = new PGlite();
+  t.after(() => source.close());
+  await initialize(source);
+  await source.exec(`SET search_path TO farmconnect;
+    ALTER TABLE order_notifications DROP COLUMN announcement, DROP COLUMN "broadcastId", ALTER COLUMN "orderId" SET NOT NULL;
+    INSERT INTO users(phone) VALUES ('fictional');
+    INSERT INTO demo_orders("userId",address,pin,items,total,"createdAt") VALUES (1,'Test','507001','[]',100,1000);`);
+  await backup(source, root);
+});
+
 test('PostgreSQL backup restores photos, IDs and inbox without sessions and rejects corruption', async t => {
   const root = await mkdtemp(join(tmpdir(), 'farmconnect-pg-'));
   t.after(() => rm(root, { recursive: true, force: true }));

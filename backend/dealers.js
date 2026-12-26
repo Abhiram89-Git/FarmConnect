@@ -1,4 +1,4 @@
-const { fail, text, requirePhone } = require('./account');
+const { fail, text, requirePhone, requireAdmin } = require('./account');
 const { photoUpload, sendPhoto } = require('./photos');
 const { labelCrops } = require('./crops');
 const registerDealerOrders = require('./dealer-orders');
@@ -113,10 +113,6 @@ module.exports = function registerDealers(app, db, requireUser, checkoutEnabled 
     res.status(201).json({ status: 'pending' });
   });
 
-  function requireAdmin(req, res, next) {
-    if (!isAdmin(req.user)) fail(403, 'Dealer review is not available for this account.');
-    next();
-  }
   app.get('/api/admin/overview', requireUser, requireAdmin, async (req, res) => {
     res.json(await db.prepare(`SELECT
       (SELECT COUNT(*) FROM users) AS accounts,

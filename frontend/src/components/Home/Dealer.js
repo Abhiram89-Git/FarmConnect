@@ -7,6 +7,7 @@ import { adminTitle, api, useFarm, PhoneRequired } from '../../Farm'
 import compressPhoto from '../../compressPhoto'
 import UserDirectory from './UserDirectory'
 import OrderAnalytics from './OrderAnalytics'
+import Announcements from './Announcements'
 import { cropNames, CropPicker } from '../MarketPlace/CropPicker'
 import { Call, Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
 
@@ -292,6 +293,7 @@ export function AdminDashboard() {
           </div>)}
         </div>}</Results>
         <OrderAnalytics revision={revision} />
+        <Announcements />
         <UserDirectory revision={revision} />
         <AdminOrders revision={revision} />
         <Reviews revision={revision} refresh={refresh} />

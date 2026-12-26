@@ -470,11 +470,40 @@ test('a saved theme applies when opening a catalog page directly', async () => {
   expect(screen.getByRole('heading', { name: 'Crop guide' })).toBeInTheDocument();
 });
 
+test('admin previews an announcement and explicitly confirms before publishing', async () => {
+  window.history.replaceState({}, '', '/admin');
+  Object.defineProperty(window, 'crypto', { configurable: true, value: { randomUUID: () => '00000000-0000-4000-8000-000000000001' } });
+  const sends = [];
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/session') return json({ user: { id: 1, admin: true, phone: null }, mode: 'firebase' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/admin/announcements') {
+      sends.push(JSON.parse(options.body));
+      return json({ recipients: 8 });
+    }
+    if (url === '/api/admin/overview') return json({});
+    if (url.startsWith('/api/admin/analytics?')) return json({ daily: [] });
+    if (url.startsWith('/api/admin/orders?')) return json({ orders: [] });
+    if (url.startsWith('/api/admin/users?')) return json({ users: [] });
+    return json([]);
+  });
+  render(<App />);
+  const input = await screen.findByLabelText('Announcement message');
+  fireEvent.change(input, { target: { value: 'Market opening' } });
+  fireEvent.click(screen.getByText('Preview announcement'));
+  expect(screen.getByText('Market opening')).toBeVisible();
+  expect(sends).toHaveLength(0);
+  fireEvent.click(screen.getByText('Confirm and send to all'));
+  expect(await screen.findByText('Accounts notified: 8')).toBeVisible();
+  expect(sends).toEqual([{ message: 'Market opening', confirmed: true, requestId: expect.any(String) }]);
+});
+
 test('the bell shows unread orders and marks only the displayed notifications read', async () => {
   const rows = [
-    { id: 9, audience: 'seller', stage: 'placed', orderId: 2, createdAt: 2000, readAt: null },
-    { id: 8, audience: 'buyer', stage: 'dispatched', orderId: 1, createdAt: 1000, readAt: null },
-    { id: 7, audience: 'demo', stage: 'cancelled', orderId: 1, createdAt: 500, readAt: 600 }
+    { id: 9, audience: 'announcement', announcement: 'Market opening', createdAt: 2500, readAt: null },
+    { id: 8, audience: 'seller', stage: 'placed', orderId: 2, createdAt: 2000, readAt: null },
+    { id: 7, audience: 'buyer', stage: 'dispatched', orderId: 1, createdAt: 1000, readAt: null },
+    { id: 6, audience: 'demo', stage: 'cancelled', orderId: 1, createdAt: 500, readAt: 600 }
   ];
   global.fetch.mockImplementation(async (url, options) => {
     if (url === '/api/session') return json({ mode: 'firebase', user: { id: 3 } });
@@ -488,7 +517,8 @@ test('the bell shows unread orders and marks only the displayed notifications re
     throw new Error(url);
   });
   render(<App />);
-  fireEvent.click(await screen.findByRole('link', { name: 'Notifications (2)' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Notifications (3)' }));
+  expect(screen.getByText('Market opening').closest('a')).toBeNull();
   expect(screen.getByRole('link', { name: /New customer order #2/ })).toHaveAttribute('href', '/dealer');
   expect(screen.getByRole('link', { name: /Order dispatched #1/ })).toHaveAttribute('href', '/orders');
   expect(screen.getByText('Test · Order cancelled #1')).toBeInTheDocument();

@@ -1,6 +1,6 @@
 const { PGlite } = require('@electric-sql/pglite');
-const { mkdir, mkdtemp, open, readFile, writeFile } = require('node:fs/promises');
-const { join } = require('node:path');
+const { mkdir, mkdtemp, open, readFile, readdir, rename, rmdir, unlink, writeFile } = require('node:fs/promises');
+const { basename, join } = require('node:path');
 const { databaseEngine, runtimePool } = require('./database');
 const { initializeSchema, tables } = require('./postgres');
 const { checksum } = require('./recovery');
@@ -41,6 +41,28 @@ async function backup(client, root) {
   await writeFile(join(folder, 'manifest.json'), JSON.stringify(manifest), { flag: 'wx', mode: 0o600 });
   await verify(folder);
   return folder;
+}
+
+async function scheduledBackup(client, root) {
+  const scheduled = join(root, 'scheduled');
+  const folder = await backup(client, scheduled);
+  // Only a completed offline restore promotes a snapshot into the retention set.
+  const destination = join(scheduled, `verified-${basename(folder)}`);
+  await rename(folder, destination);
+  const snapshots = (await readdir(scheduled, { withFileTypes: true }))
+    .filter(entry => entry.isDirectory() && /^verified-postgres-\d{13}-[a-zA-Z0-9]{6}$/.test(entry.name))
+    .map(entry => entry.name).sort().reverse();
+  const files = new Set(['manifest.json', ...tables.map(table => `${table}.jsonl`)]);
+  for (const name of snapshots.slice(30)) {
+    const old = join(scheduled, name);
+    const entries = await readdir(old, { withFileTypes: true });
+    if (entries.length !== files.size || entries.some(entry => !entry.isFile() || !files.has(entry.name))) {
+      throw new Error('Unexpected scheduled backup contents; retention stopped.');
+    }
+    for (const file of files) await unlink(join(old, file));
+    await rmdir(old);
+  }
+  return destination;
 }
 
 async function restore(folder, target) {
@@ -89,14 +111,15 @@ async function main() {
     console.log('Checksums and offline PostgreSQL restore passed.');
     return;
   }
-  if (action !== 'backup' || folder !== '--confirm' || extra.length || databaseEngine(process.env) !== 'postgres') {
+  if (!['backup', 'scheduled'].includes(action) || folder !== '--confirm' || extra.length || databaseEngine(process.env) !== 'postgres') {
     throw new Error('Use DB_ENGINE=postgres and db:pg-backup -- --confirm, or db:pg-verify -- <folder>.');
   }
   const pool = runtimePool(process.env);
   try {
     const client = await pool.connect();
     try {
-      const destination = await backup(client, join(__dirname, 'data', 'backups'));
+      const run = action === 'scheduled' ? scheduledBackup : backup;
+      const destination = await run(client, join(__dirname, 'data', 'backups'));
       console.log('Backup and offline restore passed:', destination);
     } finally {
       client.release(true);
@@ -106,7 +129,7 @@ async function main() {
   }
 }
 
-module.exports = { backup, restore, verify };
+module.exports = { backup, scheduledBackup, restore, verify };
 
 if (require.main === module) main().catch(error => {
   console.error('PostgreSQL recovery failed:', error.code || (error.constructor === Error ? error.message : error.name));

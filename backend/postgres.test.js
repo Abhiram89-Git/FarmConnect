@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { appendFile, mkdtemp, rm } = require('node:fs/promises');
+const { appendFile, cp, mkdir, mkdtemp, readdir, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
-const { join } = require('node:path');
+const { basename, join } = require('node:path');
 const { readFileSync } = require('node:fs');
-const { backup, restore, verify } = require('./postgres-recovery');
+const { backup, scheduledBackup, restore, verify } = require('./postgres-recovery');
 const { PGlite } = require('@electric-sql/pglite');
 const createApp = require('./index');
 const { initialize } = require('./postgres');
@@ -81,6 +81,28 @@ test('a pre-announcement inbox can be backed up and verified before migrating', 
   await backup(source, root);
   await source.exec(readFileSync(join(__dirname, 'postgres-suspension.sql'), 'utf8'));
   assert.deepEqual((await source.query('SELECT "suspendedAt" FROM farmconnect.users')).rows, [{ suspendedAt: null }]);
+});
+
+test('scheduled retention keeps 30 verified copies and leaves manual and unfinished folders alone', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'farmconnect-schedule-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = new PGlite();
+  t.after(() => source.close());
+  await initialize(source);
+  const manual = await backup(source, root);
+  const scheduled = join(root, 'scheduled');
+  await mkdir(join(scheduled, 'postgres-1000000000000-abcdef'), { recursive: true });
+  const previous = Array.from({ length: 30 }, (_, i) => `verified-postgres-${1000000000000 + i}-abcdef`);
+  for (const name of previous) await cp(manual, join(scheduled, name), { recursive: true });
+  const latest = await scheduledBackup(source, root);
+  const verified = async () => (await readdir(scheduled)).filter(name => name.startsWith('verified-')).sort();
+  assert.deepEqual(await verified(), [...previous.slice(1), basename(latest)]);
+  assert.ok((await readdir(scheduled)).includes('postgres-1000000000000-abcdef'));
+  assert.ok((await readdir(manual)).includes('manifest.json'));
+  const before = await verified();
+  await source.exec('ALTER TABLE farmconnect.users ADD COLUMN unexpected text');
+  await assert.rejects(scheduledBackup(source, root), /Schema mismatch: users/);
+  assert.deepEqual(await verified(), before);
 });
 
 test('PostgreSQL backup restores photos, IDs and inbox without sessions and rejects corruption', async t => {

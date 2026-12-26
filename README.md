@@ -633,6 +633,28 @@ Keep the matching code and schema version. Files contain personal information;
 checksums detect corruption, not malicious replacement. Only verify trusted
 copies. Run manually before changes and regularly as data accumulates.
 
+#### Optional daily Windows backups
+
+On a private encrypted Windows computer set to India Standard Time, install
+backend dependencies including dev dependencies, configure the backend as
+above and run `.\schedule-backup.ps1` in PowerShell from `backend`. It
+registers **FarmConnect Daily PostgreSQL Backup** for the current user at
+21:00 local time. No password or database URL is stored in the task.
+Keep the checkout, Node installation and backend configuration in place.
+The computer must be powered on, online and signed in (locking is fine).
+Windows can catch up after a missed start and retry failures three times
+at 15-minute intervals. The task does not wake a sleeping computer.
+
+After offline verification, automatic snapshots are renamed to
+`backend/data/backups/scheduled/verified-postgres-...`. Only the newest
+30 verified automatic snapshots are retained. Manual backups are separate.
+Unfinished `postgres-...` folders never count toward retention. Review
+failed runs and remove incomplete snapshots only after checking them.
+Check **Last Run Result** in Task Scheduler (`0` means success), the next
+run time and the newest verified folder. Disable or delete this task in
+Task Scheduler before moving the checkout or retiring this computer.
+This is local storage, not off-site recovery.
+
 This is an application data backup, not a full Supabase project archive.
 It does not preserve roles, grants, exact sequence positions, external
 services or changes made after the snapshot. Verification rebuilds identities

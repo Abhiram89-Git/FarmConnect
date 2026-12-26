@@ -1,0 +1,4 @@
+FarmConnect weather data sources
+
+Town search and primary forecasts: Open-Meteo (https://open-meteo.com/)
+Backup forecasts: WeatherAPI.com (https://www.weatherapi.com/)

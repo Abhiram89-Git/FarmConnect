@@ -51,7 +51,10 @@ async function restore(folder, target) {
     const entry = manifest.tables?.[table];
     if (!entry || await checksum(file) !== entry.sha256) throw new Error(`Checksum mismatch: ${table}`);
     const { fields } = await target.query(`SELECT * FROM ${table} LIMIT 0`);
-    if (JSON.stringify(fields.map(field => field.name).sort()) !== JSON.stringify(entry.columns.slice().sort())) {
+    const columns = entry.columns.slice();
+    // Phone-only backups predate the nullable Google identity.
+    if (table === 'users' && !columns.includes('googleId')) columns.push('googleId');
+    if (JSON.stringify(fields.map(field => field.name).sort()) !== JSON.stringify(columns.sort())) {
       throw new Error(`Schema mismatch: ${table}`);
     }
     const input = await open(file, 'r');

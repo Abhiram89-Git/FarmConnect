@@ -3,7 +3,7 @@ import { ShieldCheck } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Moderation, ProductReviews } from './ProductReviews'
 import { BuyNow, DealerOrders } from './DealerOrders'
-import { api, useFarm } from '../../Farm'
+import { api, useFarm, PhoneRequired } from '../../Farm'
 import compressPhoto from '../../compressPhoto'
 import { cropNames, CropPicker } from '../MarketPlace/CropPicker'
 import { Call, Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
@@ -37,7 +37,7 @@ function DealerCard({ item, pin, profile = false }) {
       : t('Crops not specified','பயிர்கள் குறிப்பிடப்படவில்லை','పంటలు పేర్కొనలేదు','फसलें निर्दिष्ट नहीं हैं')}</small>
     <strong>{rupees(item.price, lang)} · {t('In stock','இருப்பு','స్టాక్','उपलब्ध')}: {item.quantity}</strong>
     <small>{t('Updated','புதுப்பித்தது','నవీకరణ','अपडेट')}: {new Date(item.updatedAt).toLocaleDateString(`${lang}-IN`)}</small>
-    {user && item.checkoutEnabled && <BuyNow key={`${pin}:${item.id}`} item={item} pin={pin} />}
+    {user && item.checkoutEnabled && (user.phone === null ? <PhoneRequired /> : <BuyNow key={`${pin}:${item.id}`} item={item} pin={pin} />)}
     {!user ? <Link to="/account?next=fertilizers">{t('Sign in to contact dealer','தொடர்பு கொள்ள உள்நுழைக','సంప్రదించడానికి లాగిన్ అవ్వండి','संपर्क के लिए लॉग इन करें')}</Link>
       : phone ? <Call phone={phone} name={item.shop} />
       : <button className="trade-button trade-primary" disabled={busy} onClick={() => run(async () => {
@@ -313,12 +313,12 @@ export default function Dealer() {
   const { user, mode, t } = useFarm()
   const [revision, setRevision] = useState(0)
   const refresh = () => setRevision(n => n + 1)
-  const result = useResults(user ? '/dealer' : null, `${user?.id}:${revision}`)
+  const result = useResults(user && user.phone !== null ? '/dealer' : null, `${user?.id}:${revision}`)
   return <div className="trade trade-stack">
     <div className="trade-row">
       <h1>{t('Dealer dashboard','விற்பனையாளர் பகுதி','డీలర్ విభాగం','विक्रेता पैनल')}</h1>
       <Link to="/fertilizers">{t('Shop','கடை','షాప్','दुकान')}</Link>
-      {user && <button className="trade-button" onClick={refresh}>{t('Refresh','புதுப்பி','తాజాగా చూపండి','रीफ़्रेश करें')}</button>}
+      {user && user.phone !== null && <button className="trade-button" onClick={refresh}>{t('Refresh','புதுப்பி','తాజాగా చూపండి','रीफ़्रेश करें')}</button>}
     </div>
     {mode === 'local' && <p className="farm-warning">{t('Test mode. Use fictional details only.', 'சோதனை மட்டும். கற்பனை விவரங்களைப் பயன்படுத்தவும்.', 'పరీక్ష మాత్రమే. కల్పిత వివరాలు వాడండి.', 'परीक्षण मोड। काल्पनिक जानकारी दें।')}</p>}
     <details className="trade-panel">
@@ -330,7 +330,7 @@ export default function Dealer() {
       </ol>
     </details>
     {!user ? <Link to="/account?next=dealer">{t('Sign in to continue','தொடர உள்நுழைக','కొనసాగడానికి లాగిన్ చేయండి','आगे बढ़ने के लिए लॉग इन करें')}</Link>
-      : <Results result={result}>{({ dealer, stock, admin, reviewEnabled, orders = [] }) => <>
+      : user.phone === null ? <PhoneRequired /> : <Results result={result}>{({ dealer, stock, admin, reviewEnabled, orders = [] }) => <>
         <DealerOrders rows={orders} seller active={dealer?.active} refresh={refresh} />
         {admin ? <><Reviews /><Moderation /></> : <>
         {!reviewEnabled && <p role="status">{t('Approvals are paused. Applications will stay pending.', 'அனுமதி நிறுத்தப்பட்டுள்ளது. விண்ணப்பம் காத்திருக்கும்.', 'ఆమోదాలు నిలిపివేశారు. దరఖాస్తు పెండింగ్‌లో ఉంటుంది.', 'स्वीकृति बंद है। आवेदन लंबित रहेंगे।')}</p>}

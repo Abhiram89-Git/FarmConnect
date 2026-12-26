@@ -1,4 +1,4 @@
-const { fail, text } = require('./account');
+const { fail, text, requirePhone } = require('./account');
 
 const { transaction } = require('./database');
 
@@ -25,7 +25,7 @@ module.exports = function registerDealerOrders(app, db, requireUser, { checkoutE
     FROM dealer_orders o JOIN users u ON u.id=o."buyerId" WHERE o."dealerId"=? ORDER BY o.id DESC`);
   app.get('/api/dealer-orders', requireUser, async (req, res) => res.json(await buyers.all(req.user.id)));
 
-  app.post('/api/dealer-orders', requireUser, async (req, res) => {
+  app.post('/api/dealer-orders', requireUser, requirePhone, async (req, res) => {
     if (!checkoutEnabled) fail(403, 'Dealer checkout is closed.');
     const { productId, quantity, pin, consent, requestId } = req.body;
     if (consent !== true) fail(400, 'Confirm sharing your phone and delivery address.');

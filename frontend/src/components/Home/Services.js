@@ -113,9 +113,6 @@ export function Weather() {
   return <section className="weather-card">
     <div className="weather-header">
       <h2><CloudSun aria-hidden="true" /> {t('Local weather', 'உள்ளூர் வானிலை', 'స్థానిక వాతావరణం', 'स्थानीय मौसम')}</h2>
-      <small>{data?.source === 'WeatherAPI.com'
-        ? <a href="https://www.weatherapi.com/" target="_blank" rel="noreferrer">WeatherAPI.com</a>
-        : 'Open-Meteo'}</small>
     </div>
     <div className="weather-controls">
       <form className="farm-row" onSubmit={submit}>
@@ -160,6 +157,7 @@ export function Weather() {
           {Number.isFinite(day.wind) && <small>{t('Max wind','அதிகபட்ச காற்று','గరిష్ఠ గాలి','अधिकतम हवा')}: {day.wind} km/h</small>}
           {!data.stale && farmAlerts(day).map(key => <small key={key}>{advice[key]}</small>)}
         </div>)}</div>
+        <small><a href="/weather-sources.txt" target="_blank" rel="noreferrer">{t('Data sources', 'தரவு ஆதாரங்கள்', 'డేటా మూలాలు', 'डेटा स्रोत')}</a></small>
       </details>}
     </div>}
   </section>

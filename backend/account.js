@@ -18,29 +18,57 @@ function text(value, field, max = 80, optional = false) {
 const digest = value => createHash('sha256').update(value).digest('hex');
 const lifetime = 7 * 86400000;
 
-function registerAccount(app, db, local, deliverCode = code => console.log(`Local test OTP: ${code}`)) {
-  if (!db.postgres) {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS users (
-        id INTEGER PRIMARY KEY, phone TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '',
-        state TEXT NOT NULL DEFAULT '', district TEXT NOT NULL DEFAULT ''
-      );
+function requirePhone(req, res, next) {
+  if (!req.user.phone) fail(403, 'Sign in with your mobile number for this action.');
+  next();
+}
+
+function setupAccounts(db) {
+  const columns = db.prepare('PRAGMA table_info(users)').all();
+  if (columns.some(column => column.name === 'googleId')) return;
+  // SQLite cannot drop NOT NULL in place. Preserve user IDs and all referencing rows.
+  db.exec('PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE');
+  try {
+    db.exec(`CREATE TABLE users_new (
+      id INTEGER PRIMARY KEY, phone TEXT UNIQUE, name TEXT NOT NULL DEFAULT '',
+      state TEXT NOT NULL DEFAULT '', district TEXT NOT NULL DEFAULT '',
+      operatorRegisteredAt INTEGER, googleId TEXT UNIQUE,
+      CHECK ((phone IS NULL) <> (googleId IS NULL))
+    )`);
+    if (columns.length) {
+      const registered = columns.some(column => column.name === 'operatorRegisteredAt') ? 'operatorRegisteredAt' : 'NULL';
+      db.exec(`INSERT INTO users_new(id,phone,name,state,district,operatorRegisteredAt)
+        SELECT id,phone,name,state,district,${registered} FROM users;
+        DROP TABLE users;`);
+    }
+    db.exec(`ALTER TABLE users_new RENAME TO users;
       CREATE TABLE IF NOT EXISTS sessions (
         hash TEXT PRIMARY KEY, userId INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
-      );
-    `);
-    if (!db.prepare('PRAGMA table_info(users)').all().some(column => column.name === 'operatorRegisteredAt')) {
-      db.exec('ALTER TABLE users ADD COLUMN operatorRegisteredAt INTEGER');
-    }
+      )`);
+    if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Account migration found broken relationships.');
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  } finally {
+    db.exec('PRAGMA foreign_keys=ON');
   }
+}
+
+const profileFields = 'id, phone, name, state, district, "operatorRegisteredAt"';
+
+function registerAccount(app, db, local, deliverCode = code => console.log(`Local test OTP: ${code}`)) {
+  if (!db.postgres) setupAccounts(db);
   const challenges = new Map();
   const cookie = local ? 'farm_test' : 'farm_session';
   const options = { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/api' };
   const mode = local ? 'local' : process.env.FIREBASE_PROJECT_ID ? 'firebase' : 'disabled';
+  const googleEnabled = mode === 'firebase' && process.env.GOOGLE_SIGN_IN_ENABLED === 'true';
+  app.locals.googleEnabled = googleEnabled;
   app.use('/api', async (req, res, next) => {
     if (req.cookies[cookie]) {
       req.sessionHash = digest(req.cookies[cookie]);
-      req.user = await db.prepare(`SELECT u.* FROM users u JOIN sessions s ON s."userId"=u.id
+      req.user = await db.prepare(`SELECT ${profileFields} FROM users u JOIN sessions s ON s."userId"=u.id
         WHERE s.hash=? AND s.expires>?`).get(req.sessionHash, Date.now());
     }
     next();
@@ -49,11 +77,12 @@ function registerAccount(app, db, local, deliverCode = code => console.log(`Loca
     if (!req.user) fail(401, 'Sign in first.');
     next();
   }
-  async function login(req, res, phone) {
+  async function login(req, res, identity, google = false) {
+    const column = google ? '"googleId"' : 'phone';
     const token = randomBytes(32).toString('hex');
     const user = await transaction(db, 'login', async db => {
-      await db.prepare('INSERT INTO users(phone) VALUES(?) ON CONFLICT(phone) DO NOTHING').run(phone);
-      const account = await db.prepare('SELECT * FROM users WHERE phone=?').get(phone);
+      await db.prepare(`INSERT INTO users(${column}) VALUES(?) ON CONFLICT(${column}) DO NOTHING`).run(identity);
+      const account = await db.prepare(`SELECT ${profileFields} FROM users WHERE ${column}=?`).get(identity);
       await db.prepare('DELETE FROM sessions WHERE expires<=? OR hash=?').run(Date.now(), req.sessionHash || '');
       await db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(token), account.id, Date.now() + lifetime);
       return account;
@@ -62,7 +91,7 @@ function registerAccount(app, db, local, deliverCode = code => console.log(`Loca
   }
   app.get('/api/session', (req, res) => {
     const aiProvider = chatProvider();
-    res.json({ mode, user: req.user || null, aiConfigured: Boolean(aiProvider), aiProvider });
+    res.json({ mode, googleEnabled, user: req.user || null, aiConfigured: Boolean(aiProvider), aiProvider });
   });
   if (local) {
     app.post('/api/auth/code', (req, res) => {
@@ -96,7 +125,13 @@ function registerAccount(app, db, local, deliverCode = code => console.log(`Loca
         claims = await getAuth(firebase).verifyIdToken(token);
       } catch (error) {
         if (!['auth/argument-error', 'auth/id-token-expired', 'auth/invalid-id-token'].includes(error.code)) throw error;
-        fail(401, 'Phone verification failed. Request a new code.');
+        fail(401, 'Verification failed. Sign in again.');
+      }
+      if (claims.firebase?.sign_in_provider === 'google.com') {
+        if (!googleEnabled) fail(403, 'Google sign-in is disabled.');
+        if (!claims.uid || claims.email_verified !== true || !claims.email ||
+            !(claims.auth_time > Date.now() / 1000 - 300)) fail(401, 'Verify your Google account again.');
+        return login(req, res, digest(`${claims.aud}:${claims.uid}`), true);
       }
       if (claims.firebase?.sign_in_provider !== 'phone' || !/^\+91[6-9]\d{9}$/.test(claims.phone_number) ||
           !(claims.auth_time > Date.now() / 1000 - 300)) fail(401, 'Verify your Indian mobile number again.');
@@ -105,7 +140,7 @@ function registerAccount(app, db, local, deliverCode = code => console.log(`Loca
   }
   app.put('/api/profile', requireUser, async (req, res) => {
     const { name, state, district } = req.body;
-    const profile = await db.prepare('UPDATE users SET name=?, state=?, district=? WHERE id=? RETURNING *')
+    const profile = await db.prepare(`UPDATE users SET name=?, state=?, district=? WHERE id=? RETURNING ${profileFields}`)
       .get(text(name, 'name'), text(state, 'state'), districtName(state.trim(), text(district, 'district')), req.user.id);
     res.json(profile);
   });
@@ -116,4 +151,4 @@ function registerAccount(app, db, local, deliverCode = code => console.log(`Loca
   return requireUser;
 }
 
-module.exports = { registerAccount, fail, text };
+module.exports = { registerAccount, requirePhone, fail, text };

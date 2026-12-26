@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { MapPin, Plus, RefreshCw, Tractor, Wheat } from 'lucide-react'
-import { useFarm, api, matchingNames, VoiceSearch } from '../../Farm'
+import { useFarm, api, matchingNames, VoiceSearch, PhoneRequired } from '../../Farm'
 import { placeName } from '../../placeNames'
 import { Call, Failure, Results, rupees, useAction, useResults } from './shared'
 import { Prices } from '../Home/Services'
@@ -161,7 +161,7 @@ function Listing({ item, onRemoved, renderBooking, machines }) {
         : t('Sign in to book', 'முன்பதிவு செய்ய உள்நுழைக', 'బుక్ చేయడానికి లాగిన్ అవ్వండి', 'बुक करने के लिए लॉग इन करें')}
     </Link> : item.ownerId === user.id ?
       <button className="trade-button" disabled={busy} onClick={remove}>{t('Deactivate listing', 'விளம்பரத்தை நிறுத்து', 'ప్రకటనను నిలిపివేయండి', 'विज्ञापन हटाएँ')}</button>
-      : !crop ? renderBooking(item)
+      : !crop ? user.phone !== null && renderBooking(item)
         : contact ? <Call {...contact} />
           : <button className="trade-button trade-primary" disabled={busy}
             onClick={() => run(async () => setContact(await api(`/listings/${item.id}/contact`)))}>
@@ -195,7 +195,7 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
   const [districtFilter, setDistrict] = useState(null)
   const state = stateFilter ?? area.state
   const district = districtFilter ?? area.district
-  const [creating, setCreating] = useState(Boolean(user?.name && search.get('sell') === '1'))
+  const [creating, setCreating] = useState(Boolean(user?.name && user.phone !== null && search.get('sell') === '1'))
   const [mine, setMine] = useState(false)
   const [revision, setRevision] = useState(0)
   const [notice, setNotice] = useState('')
@@ -224,7 +224,7 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
     <div className="trade-row">
       <h1>{crop ? t('Crop marketplace', 'பயிர்ச் சந்தை', 'పంటల మార్కెట్', 'फ़सल बाज़ार')
         : t('Farm services per acre or hour', 'ஏக்கர் அல்லது மணிநேர பண்ணைச் சேவைகள்', 'ఎకరం లేదా గంటకు వ్యవసాయ సేవలు', 'प्रति एकड़ या घंटे की कृषि सेवाएँ')}</h1>
-      {user?.name ? <button className="trade-button trade-primary" aria-expanded={creating}
+      {user?.phone === null ? <PhoneRequired /> : user?.name ? <button className="trade-button trade-primary" aria-expanded={creating}
         onClick={() => { setCreating(!creating); setNotice('') }}>
         {creating ? t('Close form', 'படிவத்தை மூடு', 'ఫారం మూసివేయండి', 'फ़ॉर्म बंद करें') : <><Plus size={18} aria-hidden="true" />{createLabel}</>}
       </button> : <Link className="trade-button trade-primary" to={crop ? '/account?sell=1' : '/account?next=operator'}>

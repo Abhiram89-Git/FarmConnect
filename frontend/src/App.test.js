@@ -5,6 +5,8 @@ jest.mock('firebase/app', () => ({ getApps: () => [], initializeApp: jest.fn() }
 jest.mock('firebase/auth', () => ({
   getAuth: () => ({ signOut: jest.fn() }),
   setPersistence: jest.fn(),
+  GoogleAuthProvider: class {},
+  signInWithPopup: jest.fn(),
   RecaptchaVerifier: class {
     constructor(auth, element) {
       if (element.dataset.rendered) throw new Error('reCAPTCHA has already been rendered in this element');
@@ -217,7 +219,7 @@ test('weather warnings use local dates and thresholds, and one bell reminder fol
   expect(await screen.findByText('No notifications yet.')).toBeVisible();
 });
 
-test('saved backup weather shows the source and timestamp without fresh farm advice', async () => {
+test('saved backup weather shows the timestamp without provider branding or fresh farm advice', async () => {
   window.history.replaceState({}, '', '/');
   const cachedAt = Date.now() - 3600000;
   global.fetch.mockImplementation(async url => {
@@ -234,7 +236,9 @@ test('saved backup weather shows the source and timestamp without fresh farm adv
   fireEvent.change(screen.getByLabelText('Town in India'), { target: { value: 'Pune' } });
   fireEvent.click(screen.getByRole('button', { name: 'Check' }));
   expect(await screen.findByText(/Saved forecast from/)).toHaveTextContent(new Date(cachedAt).toLocaleString('en'));
-  expect(screen.getByRole('link', { name: 'WeatherAPI.com' })).toBeInTheDocument();
+  expect(screen.queryByText(/WeatherAPI\.com/i)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText('Forecast · rain chance'));
+  expect(screen.getByRole('link', { name: 'Data sources' })).toHaveAttribute('href', '/weather-sources.txt');
   expect(screen.queryByText('Farm reminders')).not.toBeInTheDocument();
 });
 
@@ -339,7 +343,7 @@ describe('Firebase phone sign-in', () => {
     process.env = { ...originalEnv, REACT_APP_FIREBASE_API_KEY: 'test', REACT_APP_FIREBASE_APP_ID: 'test',
       REACT_APP_FIREBASE_AUTH_DOMAIN: 'example.test', REACT_APP_FIREBASE_PROJECT_ID: 'farm-test' };
     global.fetch.mockImplementation(async url => {
-      if (url === '/api/session') return json({ mode: 'firebase', user: null });
+      if (url === '/api/session') return json({ mode: 'firebase', googleEnabled: true, user: null });
       if (url === '/api/areas') return json(areas);
       if (url === '/api/auth/firebase') return json({ id: 1, name: '', phone: '+919000000000' });
       throw new Error(url);
@@ -347,6 +351,23 @@ describe('Firebase phone sign-in', () => {
     window.history.replaceState({}, '', '/account');
   });
   afterEach(() => { process.env = originalEnv; });
+
+  test('Google sign-in handles a blocked popup and exchanges a Firebase token without SMS', async () => {
+    const { signInWithPopup, signInWithPhoneNumber } = await import('firebase/auth');
+    signInWithPopup.mockRejectedValueOnce({ code: 'auth/popup-blocked' })
+      .mockResolvedValueOnce({ user: { getIdToken: async () => 'google-token' } });
+    render(<App />);
+    const google = await screen.findByRole('button', { name: 'Continue with Google' });
+    fireEvent.click(google);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Allow pop-ups');
+    global.fetch.mockResolvedValueOnce(json({ id: 2, name: '', phone: null }));
+    fireEvent.click(google);
+    expect(await screen.findByText('Signed in with Google')).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith('/api/auth/firebase', expect.objectContaining({
+      body: JSON.stringify({ token: 'google-token' })
+    }));
+    expect(signInWithPhoneNumber).not.toHaveBeenCalled();
+  });
 
   test('incomplete web settings prevent a phone prompt', async () => {
     delete process.env.REACT_APP_FIREBASE_APP_ID;

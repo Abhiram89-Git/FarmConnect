@@ -5,6 +5,16 @@ export const languages = { en: 'English', ta: 'தமிழ்', te: 'తెల�
 export const FarmContext = createContext(null);
 export const useFarm = () => useContext(FarmContext);
 
+export function PhoneRequired() {
+  const { t } = useFarm();
+  return <small className="farm-warning">{t(
+    'Sign out and use mobile sign-in for selling, equipment bookings, dealer registration and real orders.',
+    'விற்பனை, கருவி முன்பதிவு, விற்பனையாளர் பதிவு மற்றும் உண்மையான ஆர்டர்களுக்கு வெளியேறி கைபேசி மூலம் உள்நுழையவும்.',
+    'అమ్మకాలు, పరికరాల బుకింగ్, డీలర్ నమోదు, నిజమైన ఆర్డర్ల కోసం లాగ్ అవుట్ చేసి ఫోన్‌తో లాగిన్ అవ్వండి.',
+    'बिक्री, उपकरण बुकिंग, डीलर पंजीकरण और असली ऑर्डर के लिए लॉग आउट करके मोबाइल से लॉग इन करें।'
+  )}</small>;
+}
+
 export async function api(path, { body, ...options } = {}) {
   const response = await fetch(`/api${path}`, {
     ...options,

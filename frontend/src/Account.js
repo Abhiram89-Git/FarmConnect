@@ -15,11 +15,26 @@ function firebaseSettings() {
   };
 }
 
-async function sendSMS(phone, container, verifier, config) {
+async function firebaseAuth(config) {
   const { getApps, initializeApp } = await import('firebase/app');
-  const { getAuth, RecaptchaVerifier, signInWithPhoneNumber, setPersistence, inMemoryPersistence } = await import('firebase/auth');
+  const { getAuth, setPersistence, inMemoryPersistence } = await import('firebase/auth');
   const auth = getAuth(getApps()[0] || initializeApp(config));
   await setPersistence(auth, inMemoryPersistence);
+  return auth;
+}
+
+async function exchangeCredential(auth, credential) {
+  try {
+    const token = await credential.user.getIdToken();
+    return await api('/auth/firebase', { method: 'POST', body: { token } });
+  } finally {
+    await auth.signOut();
+  }
+}
+
+async function sendSMS(phone, container, verifier, config) {
+  const auth = await firebaseAuth(config);
+  const { RecaptchaVerifier, signInWithPhoneNumber } = await import('firebase/auth');
   verifier.current?.clear();
   verifier.current = null;
   // Invisible reCAPTCHA can keep a cleared element registered with Google.
@@ -27,15 +42,7 @@ async function sendSMS(phone, container, verifier, config) {
   container.replaceChildren(widget);
   verifier.current = new RecaptchaVerifier(auth, widget, { size: 'invisible' });
   const confirmation = await signInWithPhoneNumber(auth, phone, verifier.current);
-  return async code => {
-    const credential = await confirmation.confirm(code);
-    try {
-      const token = await credential.user.getIdToken();
-      return await api('/auth/firebase', { method: 'POST', body: { token } });
-    } finally {
-      await auth.signOut();
-    }
-  };
+  return async code => exchangeCredential(auth, await confirmation.confirm(code));
 }
 
 function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
@@ -56,7 +63,7 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
     ] : []),
     ['/notifications', Bell, t('Notifications','அறிவிப்புகள்','నోటిఫికేషన్లు','सूचनाएँ')],
     ['/dealer', Store, t('Dealer registration & dashboard','விற்பனையாளர் பதிவு மற்றும் நிர்வாகம்','డీలర్ నమోదు, నిర్వహణ','विक्रेता पंजीकरण और पैनल')],
-    ...(user.name ? [['/tools?sell=1', Tractor, user.operatorRegisteredAt
+    ...(user.name && user.phone !== null ? [['/tools?sell=1', Tractor, user.operatorRegisteredAt
       ? t('Operator · Add another service','இயக்குநர் · மற்றொரு சேவை சேர்க்கவும்','ఆపరేటర్ · మరో సేవ జోడించండి','चालक · दूसरी सेवा जोड़ें')
       : t('Offer tractor or tool services','டிராக்டர் அல்லது கருவி சேவை வழங்கவும்','ట్రాక్టర్ లేదా పరికర సేవలు అందించండి','ट्रैक्टर या यंत्र सेवाएँ दें')]] : [])
   ];
@@ -66,7 +73,8 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
       <div>
         <h1>{t('My profile', 'என் சுயவிவரம்', 'నా ప్రొఫైల్', 'मेरी प्रोफ़ाइल')}</h1>
         {user.name && <strong>{user.name}</strong>}
-        <span><Phone size={16} aria-hidden="true" />{user.phone}</span>
+        {user.phone ? <span><Phone size={16} aria-hidden="true" />{user.phone}</span>
+          : <span>{t('Signed in with Google', 'Google மூலம் உள்நுழைந்துள்ளீர்கள்', 'Google ద్వారా లాగిన్ అయ్యారు', 'Google से लॉग इन किया है')}</span>}
         {user.district && <span><MapPin size={16} aria-hidden="true" />{placeName(user.district, t)}, {placeName(user.state, t)}</span>}
       </div>
     </header>
@@ -109,7 +117,7 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
 }
 
 export default function Account() {
-  const { user, mode, setUser, t } = useFarm();
+  const { user, mode, googleEnabled, setUser, t } = useFarm();
   const config = firebaseSettings();
   const loginDisabled = mode === 'disabled' || (mode === 'firebase' && Object.values(config).some(value => !value?.trim()));
   const [params] = useSearchParams();
@@ -128,14 +136,20 @@ export default function Account() {
   const verifier = useRef(null);
   useEffect(() => () => verifier.current?.clear(), []);
 
-  async function run(action) {
+  async function run(action, google = false) {
     setBusy(true);
     setError('');
     setSaved(false);
     try {
       await action();
     } catch (err) {
-      if (err.code === 'auth/billing-not-enabled') {
+      if (google && err.code === 'auth/popup-closed-by-user') {
+        setError(t('Google sign-in cancelled.', 'Google உள்நுழைவு ரத்து செய்யப்பட்டது.', 'Google లాగిన్ రద్దయింది.', 'Google लॉग इन रद्द हुआ।'));
+      } else if (google && err.code === 'auth/popup-blocked') {
+        setError(t('Allow pop-ups for this site and try again.', 'இந்தத் தளத்தில் பாப்-அப்களை அனுமதித்து மீண்டும் முயலவும்.', 'ఈ సైట్‌లో పాప్‌అప్‌లను అనుమతించి మళ్లీ ప్రయత్నించండి.', 'इस साइट के लिए पॉप-अप की अनुमति देकर फिर कोशिश करें।'));
+      } else if (google) {
+        setError(t('Google sign-in failed. Try again or use your phone.', 'Google உள்நுழைவு தோல்வி. மீண்டும் முயலவும் அல்லது கைபேசியைப் பயன்படுத்தவும்.', 'Google లాగిన్ విఫలమైంది. మళ్లీ ప్రయత్నించండి లేదా ఫోన్ ఉపయోగించండి.', 'Google लॉग इन विफल रहा। फिर कोशिश करें या फ़ोन इस्तेमाल करें।'));
+      } else if (err.code === 'auth/billing-not-enabled') {
         setError(t('SMS sign-in is unavailable because Firebase billing is off. For testing, check that the number is saved as a test number in this Firebase project.',
           'Firebase கட்டண வசதி செயல்பாட்டில் இல்லை. SMS உள்நுழைவு கிடைக்கவில்லை. சோதனைக்கு இந்தத் திட்டத்தில் எண் சோதனை எண்ணாகச் சேமிக்கப்பட்டுள்ளதா எனச் சரிபார்க்கவும்.',
           'Firebase బిల్లింగ్ ఆఫ్‌లో ఉంది. SMS లాగిన్ అందుబాటులో లేదు. పరీక్ష కోసం ఈ ప్రాజెక్ట్‌లో నంబర్‌ను పరీక్ష నంబర్‌గా సేవ్ చేశారో చూడండి.',
@@ -156,19 +170,29 @@ export default function Account() {
       setBusy(false);
     }
   }
+  function finishLogin(account) {
+    verifier.current?.clear();
+    verifier.current = verify.current = null;
+    setSent(false);
+    setPhone('');
+    setCode('');
+    setUser(account);
+    if (destination && account.name) navigate(destination, { replace: true });
+  }
+  function googleLogin() {
+    run(async () => {
+      const auth = await firebaseAuth(config);
+      const { GoogleAuthProvider, signInWithPopup } = await import('firebase/auth');
+      const credential = await signInWithPopup(auth, new GoogleAuthProvider());
+      finishLogin(await exchangeCredential(auth, credential));
+    }, true);
+  }
   function authenticate(event) {
     event.preventDefault();
     if (busy) return;
     run(async () => {
       if (sent) {
-        const account = await verify.current(code);
-        verifier.current?.clear();
-        verifier.current = verify.current = null;
-        setSent(false);
-        setPhone('');
-        setCode('');
-        setUser(account);
-        if (destination && account.name) navigate(destination, { replace: true });
+        finishLogin(await verify.current(code));
       } else {
         const number = `+91${phone}`;
         if (mode === 'local') {
@@ -205,6 +229,12 @@ export default function Account() {
       {mode === 'loading' && <p className="farm-loading" role="status">{t('Checking session…', 'சரிபார்க்கிறது…', 'తనిఖీ చేస్తోంది…', 'जाँच जारी है…')}</p>}
       {!loginDisabled && ['firebase', 'local'].includes(mode) && (
         <form key="login" onSubmit={authenticate}>
+          {mode === 'firebase' && googleEnabled && !sent && <>
+            <button type="button" className="secondary" disabled={busy} onClick={googleLogin}>
+              {t('Continue with Google', 'Google மூலம் தொடரவும்', 'Googleతో కొనసాగండి', 'Google से जारी रखें')}
+            </button>
+            <small>{t('Google and phone sign-ins use separate profiles.', 'Google மற்றும் கைபேசி உள்நுழைவுகளுக்குத் தனித்தனி சுயவிவரங்கள் உள்ளன.', 'Google, ఫోన్ లాగిన్‌లకు వేర్వేరు ప్రొఫైళ్లు ఉంటాయి.', 'Google और फ़ोन से लॉग इन करने पर अलग-अलग प्रोफ़ाइल मिलती हैं।')}</small>
+          </>}
           <label>{t('Mobile number (+91)', 'கைபேசி எண் (+91)', 'మొబైల్ నంబర్ (+91)', 'मोबाइल नंबर (+91)')}
             <input type="tel" pattern="[6-9][0-9]{9}" maxLength={10} autoComplete="tel-national" value={phone} readOnly={sent || busy} required onChange={event => setPhone(event.target.value)} />
           </label>

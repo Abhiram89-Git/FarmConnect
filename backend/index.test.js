@@ -118,13 +118,57 @@ test('dealer approval is disabled in test mode and unapproved dealers cannot pub
   await owner('/dealer/stock', 'POST', stock, 403);
 });
 
+function googleClaims() {
+  return { firebase: { sign_in_provider: 'google.com' }, uid: 'test-google', aud: 'farm-test',
+    auth_time: Date.now() / 1000, email_verified: true, email: 'farmer@example.test', phone_number: '+919000000000' };
+}
+
+test('Google sessions are separate from phone accounts and cannot exercise phone-only privileges', async t => {
+  const env = process.env;
+  process.env = { ...env, FIREBASE_PROJECT_ID: 'farm-test', GOOGLE_SIGN_IN_ENABLED: 'true',
+    DEALER_ADMIN_PHONE: '+919000000000', DEALER_COD_ENABLED: 'true' };
+  t.after(() => { process.env = env; });
+  const { client } = await start(t, ':memory:', false);
+  const call = client();
+  const claims = googleClaims();
+  t.mock.method(require('firebase-admin/auth').getAuth(), 'verifyIdToken', async () => claims);
+  const login = status => call('/auth/firebase', 'POST', { token: 'fixture' }, status);
+  assert.equal((await call('/session')).googleEnabled, true);
+  claims.email_verified = false;
+  await login(401);
+  claims.email_verified = true;
+  claims.auth_time -= 3600;
+  await login(401);
+  claims.auth_time = Date.now() / 1000;
+  const google = await login(200);
+  assert.equal(google.phone, null);
+  assert.equal(google.googleId, undefined);
+  const profile = { name: 'Test farmer', state: 'Tamil Nadu', district: 'Salem' };
+  await call('/profile', 'PUT', { ...profile, phone: claims.phone_number });
+  assert.equal((await call('/session')).user.phone, null);
+  for (const path of ['/listings', '/bookings', '/dealer', '/dealer-orders']) {
+    await call(path, 'POST', {}, 403);
+  }
+  await call('/dealer/reviews', 'GET', undefined, 403);
+  await call('/favourites/1', 'PUT', { saved: true });
+  await call('/orders', 'POST', { ...profile, address: 'Test', pin: '600001', items: [{ id: 1, quantity: 1 }] }, 201);
+  await call('/logout', 'POST');
+  claims.firebase.sign_in_provider = 'phone';
+  assert.notEqual((await login(200)).id, google.id);
+  assert.deepEqual(await call('/favourites'), []);
+  claims.firebase.sign_in_provider = 'google.com';
+  assert.equal((await login(200)).name, profile.name);
+  assert.deepEqual(await call('/favourites'), [1]);
+});
+
 async function approvedShop(t, checkout = false, postgresPool) {
   const env = process.env;
-  process.env = { ...env, FIREBASE_PROJECT_ID: 'farm-test', DEALER_ADMIN_PHONE: '+919000000000', DEALER_COD_ENABLED: String(checkout) };
+  process.env = { ...env, FIREBASE_PROJECT_ID: 'farm-test', DEALER_ADMIN_PHONE: '+919000000000',
+    DEALER_COD_ENABLED: String(checkout), GOOGLE_SIGN_IN_ENABLED: String(Boolean(postgresPool)) };
   t.after(() => { process.env = env; });
   const { client, db } = await start(t, postgresPool ? null : ':memory:', false, postgresPool);
   const { getAuth } = require('firebase-admin/auth');
-  t.mock.method(getAuth(), 'verifyIdToken', async phone => ({
+  t.mock.method(getAuth(), 'verifyIdToken', async phone => phone === 'google' ? googleClaims() : ({
     firebase: { sign_in_provider: 'phone' }, auth_time: Date.now() / 1000, phone_number: phone
   }));
   const [admin, owner, buyer, guest] = [client(), client(), client(), client()];
@@ -302,6 +346,14 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   assert.ok(Number.isSafeInteger(cached.cachedAt));
   await buyer('/logout', 'POST');
   await buyer('/orders', 'GET', undefined, 401);
+  const google = await guest('/auth/firebase', 'POST', { token: 'google' });
+  assert.equal(google.phone, null);
+  await guest('/profile', 'PUT', profile);
+  assert.equal((await guest('/session')).user.name, profile.name);
+  await guest('/dealer-orders', 'POST', order, 403);
+  await pg.exec('RESET ROLE; ALTER TABLE farmconnect.users RENAME COLUMN "googleId" TO missing_google_id');
+  t.mock.method(console, 'error', () => {});
+  await guest('/ready', 'GET', undefined, 503);
 });
 
 test('dealer COD validates checkout and reserves once, then only the seller can advance the timeline', async t => {

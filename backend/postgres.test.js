@@ -3,6 +3,7 @@ const test = require('node:test');
 const { appendFile, mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
+const { readFileSync } = require('node:fs');
 const { backup, restore, verify } = require('./postgres-recovery');
 const { PGlite } = require('@electric-sql/pglite');
 const createApp = require('./index');
@@ -36,6 +37,21 @@ test('empty PostgreSQL setup matches the SQLite tables and refuses an existing s
   await target.exec("INSERT INTO farmconnect.users(phone) VALUES ('fictional')");
   await assert.rejects(initialize(target), { code: '42P06' });
   assert.deepEqual((await target.query('SELECT phone FROM farmconnect.users')).rows, [{ phone: 'fictional' }]);
+});
+
+test('Google migration preserves existing phone accounts and enforces separate unique identities', async t => {
+  const pg = new PGlite();
+  t.after(() => pg.close());
+  await pg.exec(`CREATE SCHEMA farmconnect;
+    CREATE TABLE farmconnect.users (id serial PRIMARY KEY, phone text NOT NULL UNIQUE);
+    INSERT INTO farmconnect.users(phone) VALUES ('original')`);
+  await pg.exec(readFileSync(join(__dirname, 'postgres-google.sql'), 'utf8'));
+  await pg.exec(`INSERT INTO farmconnect.users("googleId") VALUES ('google')`);
+  assert.deepEqual((await pg.query('SELECT * FROM farmconnect.users ORDER BY id')).rows, [
+    { id: 1, phone: 'original', googleId: null }, { id: 2, phone: null, googleId: 'google' }
+  ]);
+  await assert.rejects(pg.exec(`INSERT INTO farmconnect.users("googleId") VALUES ('google')`), { code: '23505' });
+  await assert.rejects(pg.exec(`UPDATE farmconnect.users SET phone='other' WHERE id=2`), { code: '23514' });
 });
 
 test('PostgreSQL backup restores photos, IDs and inbox without sessions and rejects corruption', async t => {

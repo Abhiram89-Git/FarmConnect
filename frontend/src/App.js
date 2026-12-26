@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Routes, Route, useLocation } from 'react-router-dom'
-import { CircleUserRound, House, Leaf, MapPin, ShoppingCart, Sprout, Store, Tractor } from 'lucide-react'
+import { CircleUserRound, House, Leaf, MapPin, ShoppingCart, Store, Tractor } from 'lucide-react'
 import Account from './Account'
 import { NotificationBell, Notifications, useNotifications } from './Notifications'
 import Dealer, { DealerProfile } from './components/Home/Dealer'
@@ -71,7 +71,7 @@ function AppLayout() {
       <header className="site-header">
         <div className="site-header-inner">
           <NavLink to="/" className="site-brand" aria-label={`FarmConnect ${pages[0].label}`}>
-            <span className="brand-mark"><Sprout size={25} aria-hidden="true" /></span>
+            <img className="brand-mark" src="/farmconnect.svg" alt="" width="44" height="44" />
             <span>Farm<span className="brand-accent">Connect</span></span>
           </NavLink>
           <nav className="site-navigation" aria-label={t('Main navigation','முதன்மை வழிசெலுத்தல்','ప్రధాన మెనూ','मुख्य मेन्यू')}>

@@ -1,4 +1,4 @@
-const { text, fail } = require('./account');
+const { text, fail, requirePhone } = require('./account');
 const { photoUpload, sendPhoto } = require('./photos');
 const { crops } = require('./crops');
 const { districtName } = require('./telangana');
@@ -79,7 +79,7 @@ module.exports = function registerMarket(app, db, requireUser) {
   app.get('/api/listings/:id/photo', async (req, res) => {
     sendPhoto(res, await db.prepare("SELECT photo FROM listings WHERE id=? AND active=1 AND kind='crop'").get(req.params.id));
   });
-  app.post('/api/listings', requireUser, profile, photoUpload, async (req, res) => {
+  app.post('/api/listings', requireUser, requirePhone, profile, photoUpload, async (req, res) => {
     const { kind, title, description, state, district, price, unit, quantity } = req.body;
     kindOf(kind);
     const crop = req.body.crop ?? null;
@@ -134,7 +134,7 @@ module.exports = function registerMarket(app, db, requireUser) {
       JOIN users r ON b."requesterId"=r.id WHERE l."ownerId"=? OR b."requesterId"=? ORDER BY b.id DESC`)
       .all(req.user.id, req.user.id, req.user.id));
   });
-  app.post('/api/bookings', requireUser, profile, async (req, res) => {
+  app.post('/api/bookings', requireUser, requirePhone, profile, async (req, res) => {
     const { listingId, startDate, acres, hours } = req.body;
     if (!Number.isSafeInteger(listingId) || !validDate(startDate) || startDate < today() ||
         (req.body.endDate !== undefined && req.body.endDate !== startDate)) fail(400, 'Choose one service date from today onwards.');

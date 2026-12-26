@@ -228,6 +228,35 @@ service-account credentials or secrets in React environment variables.
   quotas and consent requirements. Live SMS is not guaranteed free. Without
   a project ID normal login stays disabled.
 
+### Optional Google sign-in alongside phone OTP
+
+1. In the same Firebase project as the web app, open **Authentication >
+   Sign-in method > Add new provider > Google**. Enable it, select a support
+   email and save. Confirm the active frontend hostname under **Authentication >
+   Settings > Authorized domains**. Use the existing Firebase web settings
+   and backend `FIREBASE_PROJECT_ID`; Google login does not send SMS.
+2. For an **existing phone-only PostgreSQL database**, back up first.
+   As schema owner run [postgres-google.sql](backend/postgres-google.sql)
+   once in the intended Supabase SQL Editor before enabling Google. This
+   preserves phone accounts and adds a separate unique Google identity.
+   Fresh installs using the current `postgres.sql` already include it.
+   SQLite upgrades automatically on startup; back up existing files first.
+3. Deploy both app updates. Set `GOOGLE_SIGN_IN_ENABLED=true` on the
+   **backend only** and restart or redeploy. Confirm `/api/ready` is ready
+   and `/api/session` reports `googleEnabled: true`. On `/account`, allow
+   pop-ups, select **Continue with Google**, save a profile, sign out and
+   sign back in to verify the same profile returns. Setting the flag to
+   `false` disables new Google logins; existing sessions expire normally.
+   Local OTP mode never enables Google.
+
+Google and phone sign-ins create **separate accounts**. A Google login
+requires a recent Firebase-verified Google sign-in with verified email.
+FarmConnect stores a digest of the Firebase project and UID, not the Google
+email or a placeholder phone number. Profiles, chat, favourites and demo
+orders work without a phone. Publishing listings, booking equipment, dealer
+registration and real checkout require phone sign-in. Google accounts do
+not inherit phone-based administrator privileges.
+
 ### Dealer portal and PIN search
 
 Open **Fertilizers → Dealer portal** or `/dealer`. One account can apply

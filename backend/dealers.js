@@ -1,4 +1,4 @@
-const { fail, text } = require('./account');
+const { fail, text, requirePhone } = require('./account');
 const { photoUpload, sendPhoto } = require('./photos');
 const { labelCrops } = require('./crops');
 const registerDealerOrders = require('./dealer-orders');
@@ -85,7 +85,7 @@ module.exports = function registerDealers(app, db, requireUser, adminPhone = '',
     });
   });
 
-  app.post('/api/dealer', requireUser, async (req, res) => {
+  app.post('/api/dealer', requireUser, requirePhone, async (req, res) => {
     const { shop, address, kind, licence, authority, expiry, pins } = req.body;
     if (req.body.contactConsent !== true) fail(400, 'Confirm consent for signed-in farmers to contact you.');
     if (!['fertilizer', 'pesticide'].includes(kind)) fail(400, 'Select a licence category.');

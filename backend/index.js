@@ -71,6 +71,9 @@ function createApp({ database, local = false, deliverCode, postgresPool } = {}) 
     try {
       // Probe real tables without reading account details or writing on every poll.
       await db.prepare('SELECT EXISTS(SELECT 1 FROM users), EXISTS(SELECT 1 FROM sessions)').get();
+      if (db.postgres && app.locals.googleEnabled) {
+        await db.prepare('SELECT "googleId" FROM users LIMIT 0').get();
+      }
       const readOnly = db.postgres
         ? (await db.prepare('SHOW transaction_read_only').get()).transaction_read_only === 'on'
         : db.prepare('PRAGMA query_only').get().query_only;

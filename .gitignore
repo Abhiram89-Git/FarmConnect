@@ -17,6 +17,7 @@ build/
 .env.*
 !.env.example
 .vercel/
+.netlify/
 /backend/data/
 
 npm-debug.log*

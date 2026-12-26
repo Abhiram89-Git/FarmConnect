@@ -1,7 +1,6 @@
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const cookieParser = require('cookie-parser');
-const { DatabaseSync } = require('node:sqlite');
 const { mkdirSync } = require('node:fs');
 const path = require('node:path');
 const { registerAccount, fail } = require('./account');
@@ -33,6 +32,7 @@ function monitorRequest(req, res, next) {
 }
 
 function openSqlite(database, local) {
+  const { DatabaseSync } = require('node:sqlite');
   if (!database) {
     const folder = (!local && process.env.DATA_DIR) || path.join(__dirname, 'data');
     mkdirSync(folder, { recursive: true });

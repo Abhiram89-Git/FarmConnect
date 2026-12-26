@@ -761,6 +761,38 @@ To provision an **empty** staging schema later:
 the runtime grants, mocked authentication and fictional records. It does
 not verify the hosted network connection, pooler or concurrent clients.
 
+## Netlify Free pilot (separate from the Vercel test site)
+
+[Netlify Free](https://www.netlify.com/pricing/) allows a limited pilot,
+not guaranteed uptime. Production deploys, bandwidth, requests and function
+compute all use credits. Exhausting the free allowance can pause the site.
+Keep the account on Free and check usage before inviting users. Database,
+SMS, weather and AI quotas and terms are independent of hosting.
+
+1. Import the GitHub repository into Netlify as a new project. Use the
+   root [netlify.toml](netlify.toml) without a framework override. The base
+   is `backend`, the publish directory is `../frontend/build` and the API
+   is one Node 24 function. Only the frontend build is public. Do not
+   upload a Windows-built function: Netlify installs native Sharp on Linux.
+2. Disable branch deploys and deploy previews before adding private settings.
+   Use a test database for the pilot, not real customer data. Set `POSTGRES_URL`
+   privately in Netlify to the restricted application role's Supabase session
+   pooler URL (port 5432). The function uses the bundled Supabase CA and
+   requires PostgreSQL. Never set `POSTGRES_MIGRATION_URL`, expose database
+   settings via `REACT_APP_`, or commit secrets. Leave `DEALER_COD_ENABLED`
+   false. Do not enable local OTP.
+3. Verify `/api/health`, `/api/ready`, `/api/session` and a direct refresh
+   of `/tools` on the new `netlify.app` URL. For Google sign-in, authorize
+   that hostname in Firebase and configure `FIREBASE_PROJECT_ID`,
+   `GOOGLE_SIGN_IN_ENABLED=true` and the four public `REACT_APP_FIREBASE_*`
+   settings used by the frontend. Redeploy and test with fictional data.
+   Keep the existing test deployment until the new one passes checks.
+4. Before taking real orders, review the provider terms and quotas,
+   test phone authentication and checkout, and plan for outages. Each
+   function instance has its own connection pool, caches and rate limits;
+   monitor aggregate database connections and address shared limits before
+   scaling. A free deployment does not enable SMS or real checkout.
+
 ## Vercel frontend and persistent Express backend
 
 ### Free test deployment (not for live sales)

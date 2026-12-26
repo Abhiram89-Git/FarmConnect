@@ -276,6 +276,19 @@ and filter by Google or phone sign-in. The directory shows the
 FarmConnect account ID, name, location and sign-in method, not contact
 details or Firebase identifiers.
 
+**Profile photos:** In My profile, choose an optional JPEG, PNG or WebP
+(up to 15 MB), preview it and select **Save profile**. Changes and removals
+only take effect on save. The photo is public on your active crop and
+equipment listings, including existing listings. Only upload a photo you
+have permission to publish. Crop photos remain separate. The server stores
+a metadata-stripped JPEG up to 320 × 320 in the database. Older backups
+can still contain photos after removal.
+
+Before deploying profile photos to an existing PostgreSQL database, verify
+a fresh backup and run [postgres-profile-photo.sql](backend/postgres-profile-photo.sql)
+once as schema owner. Deploy the backend before the frontend. SQLite
+upgrades automatically.
+
 Before deploying account moderation to an existing PostgreSQL database,
 verify a fresh backup and run [postgres-suspension.sql](backend/postgres-suspension.sql)
 once as schema owner. SQLite upgrades automatically. Existing accounts

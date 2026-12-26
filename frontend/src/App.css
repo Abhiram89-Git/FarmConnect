@@ -301,6 +301,16 @@ a.notification-row:hover strong { text-decoration: underline; }
   border-radius: 16px;
 }
 
+.profile-photo {
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--surface);
+}
+
+.profile-summary > div { min-width: 0; overflow-wrap: anywhere; }
+.profile-photo-controls { display: grid; gap: 8px; min-width: 0; }
+
 .profile-summary > svg {
   flex: none;
   padding: 11px;

@@ -1,7 +1,7 @@
 const sharp = require('sharp');
 const { fail } = require('./account');
 
-async function preparePhoto(req, res, next) {
+async function preparePhoto(req, res, next, size = 960) {
   const { photo } = req.body;
   if (photo === undefined || photo === null) return next();
   if (typeof photo !== 'string' || photo.length > 2800000) fail(400, 'Choose a smaller photo.');
@@ -9,7 +9,7 @@ async function preparePhoto(req, res, next) {
   try {
     const { format, pages } = await image.metadata();
     if (['jpeg', 'png', 'webp'].includes(format) && !(pages > 1)) {
-      req.body.photo = await image.rotate().resize(960, 960, { fit: 'inside', withoutEnlargement: true })
+      req.body.photo = await image.rotate().resize(size, size, { fit: 'inside', withoutEnlargement: true })
         .flatten({ background: 'white' }).jpeg({ quality: 82 }).toBuffer();
       return next();
     }
@@ -24,4 +24,7 @@ function sendPhoto(res, row) {
   res.type('image/jpeg').send(Buffer.from(row.photo));
 }
 
-module.exports = { photoUpload: [require('express').json({ limit: '3mb' }), preparePhoto], sendPhoto };
+const parsePhoto = require('express').json({ limit: '3mb' });
+const photoUpload = [parsePhoto, preparePhoto];
+const profilePhotoUpload = [parsePhoto, (req, res, next) => preparePhoto(req, res, next, 320)];
+module.exports = { photoUpload, profilePhotoUpload, sendPhoto };

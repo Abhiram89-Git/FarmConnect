@@ -248,6 +248,12 @@ body.dark-mode .trade input {
   white-space: pre-line;
 }
 
+.listing-owner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .trade-price {
   margin-top: auto;
   padding-top: 14px;

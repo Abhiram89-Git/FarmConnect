@@ -74,12 +74,14 @@ test('a pre-announcement inbox can be backed up and verified before migrating', 
   t.after(() => source.close());
   await initialize(source);
   await source.exec(`SET search_path TO farmconnect;
-    ALTER TABLE users DROP COLUMN "suspendedAt";
+    ALTER TABLE users DROP COLUMN "suspendedAt", DROP COLUMN "profilePhoto";
     ALTER TABLE order_notifications DROP COLUMN announcement, DROP COLUMN "broadcastId", ALTER COLUMN "orderId" SET NOT NULL;
     INSERT INTO users(phone) VALUES ('fictional');
     INSERT INTO demo_orders("userId",address,pin,items,total,"createdAt") VALUES (1,'Test','507001','[]',100,1000);`);
   await backup(source, root);
   await source.exec(readFileSync(join(__dirname, 'postgres-suspension.sql'), 'utf8'));
+  await source.exec(readFileSync(join(__dirname, 'postgres-profile-photo.sql'), 'utf8'));
+  assert.deepEqual((await source.query('SELECT "profilePhoto" FROM farmconnect.users')).rows, [{ profilePhoto: null }]);
   assert.deepEqual((await source.query('SELECT "suspendedAt" FROM farmconnect.users')).rows, [{ suspendedAt: null }]);
 });
 

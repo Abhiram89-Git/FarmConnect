@@ -149,7 +149,10 @@ function Listing({ item, onRemoved, renderBooking, machines }) {
       <Icon className="trade-icon" aria-hidden="true" />
       <h3>{item.title}</h3>
     </div>
-    <span className="trade-muted"><MapPin size={16} aria-hidden="true" /> {placeName(item.district, t)}, {placeName(item.state, t)} · {item.ownerName}</span>
+    <div className="listing-owner trade-muted">
+      {!!item.hasOwnerPhoto && <img className="profile-photo" loading="lazy" width="40" height="40" alt="" src={`/api/listings/${item.id}/owner-photo`} />}
+      <span><MapPin size={16} aria-hidden="true" /> {placeName(item.district, t)}, {placeName(item.state, t)} · {item.ownerName}</span>
+    </div>
     {item.description && <p>{item.description}</p>}
     <div className="trade-row trade-price">
       <strong>{rupees(item.price, lang)} / {unit}</strong>

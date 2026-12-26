@@ -64,7 +64,7 @@ function createApp({ database, local = false, deliverCode, postgresPool } = {}) 
     next();
   });
   app.use(express.json({ limit: '24kb', type: req =>
-    req.is('application/json') && !/^\/api\/(?:dealer\/stock(?:\/\d+)?|listings)\/?$/i.test(req.path)
+    req.is('application/json') && !/^\/api\/(?:dealer\/stock(?:\/\d+)?|listings|profile)\/?$/i.test(req.path)
   }), cookieParser());
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
   app.get('/api/ready', async (req, res) => {
@@ -73,7 +73,7 @@ function createApp({ database, local = false, deliverCode, postgresPool } = {}) 
       await db.prepare('SELECT EXISTS(SELECT 1 FROM users), EXISTS(SELECT 1 FROM sessions)').get();
       if (db.postgres) {
         await db.prepare('SELECT announcement, "broadcastId" FROM order_notifications LIMIT 0').get();
-        await db.prepare('SELECT "suspendedAt" FROM users LIMIT 0').get();
+        await db.prepare('SELECT "suspendedAt", "profilePhoto" FROM users LIMIT 0').get();
       }
       if (db.postgres && app.locals.googleEnabled) {
         await db.prepare('SELECT "googleId" FROM users LIMIT 0').get();

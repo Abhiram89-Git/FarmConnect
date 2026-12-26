@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Check, ChevronRight, LogOut, MapPin, Package, Phone, ShoppingBag, Store, Tractor, UserRound } from 'lucide-react';
 import { adminTitle, api, useFarm } from './Farm';
 import { actionError } from './actionErrors';
+import compressPhoto from './compressPhoto';
 import { LocationFields } from './components/MarketPlace';
 import { placeName } from './placeNames';
 
@@ -49,9 +50,35 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
   const { user, mode, t } = useFarm();
   const original = { name: user.name || '', state: user.state || '', district: user.district || '' };
   const [edits, setEdits] = useState(null);
+  const [photo, setPhoto] = useState();
+  const [processing, setProcessing] = useState(false);
+  const [photoError, setPhotoError] = useState(false);
+  const photoInput = useRef(null);
+  const photoLabel = t('Profile photo','சுயவிவரப் படம்','ప్రొఫైల్ ఫోటో','प्रोफ़ाइल फ़ोटो');
+  const preview = photo ? `data:image/jpeg;base64,${photo}` : photo === undefined && user.hasProfilePhoto ? '/api/profile/photo' : '';
   const draft = edits || original;
-  const changed = Object.keys(original).some(key => draft[key] !== original[key]);
-  const ready = Object.values(draft).every(value => value.trim());
+  const changed = photo !== undefined || Object.keys(original).some(key => draft[key] !== original[key]);
+  const ready = !processing && !user.suspendedAt && Object.values(draft).every(value => value.trim());
+  function clearEdits() {
+    setEdits(null);
+    setPhoto(undefined);
+    setPhotoError(false);
+  }
+  async function choosePhoto(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    event.target.value = '';
+    onEdit();
+    setPhotoError(false);
+    setProcessing(true);
+    try {
+      setPhoto(await compressPhoto(file, t));
+    } catch {
+      setPhotoError(true);
+    } finally {
+      setProcessing(false);
+    }
+  }
   function change(field, value) {
     onEdit();
     setEdits({ ...draft, [field]: value });
@@ -70,7 +97,8 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
   ];
   return <section className="account-panel profile-settings">
     <header className="profile-summary">
-      <UserRound size={52} aria-hidden="true" />
+      {preview ? <img className="profile-photo" src={preview} width="76" height="76" alt={photoLabel} />
+        : <UserRound size={52} aria-hidden="true" />}
       <div>
         <h1>{t('My profile', 'என் சுயவிவரம்', 'నా ప్రొఫైల్', 'मेरी प्रोफ़ाइल')}</h1>
         {user.name && <strong>{user.name}</strong>}
@@ -83,10 +111,34 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
     <div className="profile-columns">
       <form onSubmit={event => {
         event.preventDefault();
-        if (ready && changed && !busy) onSave(draft, () => setEdits(null));
+        if (ready && changed && !busy) onSave({ ...draft, photo }, clearEdits);
       }}>
         <h2>{t('Personal details','தனிப்பட்ட விவரங்கள்','వ్యక్తిగత వివరాలు','व्यक्तिगत जानकारी')}</h2>
         <fieldset disabled={busy || !!user.suspendedAt}>
+          <div className="profile-photo-controls">
+            <strong>{photoLabel}</strong>
+            <small id="photo-visibility">{t('Optional. Public on your active crop and equipment listings after saving.',
+              'விருப்பத்தேர்வு. சேமித்ததும் உங்கள் செயலில் உள்ள பயிர் மற்றும் கருவி விளம்பரங்களில் அனைவருக்கும் தெரியும்.',
+              'ఐచ్ఛికం. సేవ్ చేసిన తర్వాత మీ క్రియాశీల పంట, పరికర ప్రకటనల్లో అందరికీ కనిపిస్తుంది.',
+              'वैकल्पिक। सहेजने के बाद आपकी सक्रिय फ़सल और उपकरण लिस्टिंग पर सबको दिखेगी।')} JPEG, PNG, WebP ≤ 15 MB</small>
+            <input hidden ref={photoInput} type="file" aria-label={photoLabel} accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} />
+            <div className="profile-actions">
+              <button type="button" className="secondary" disabled={processing} aria-describedby="photo-visibility" onClick={() => photoInput.current.click()}>
+                {processing ? t('Preparing photo…','படம் தயாராகிறது…','ఫోటో సిద్ధమవుతోంది…','फ़ोटो तैयार हो रही है…')
+                  : preview ? t('Change photo','படத்தை மாற்று','ఫోటో మార్చండి','फ़ोटो बदलें')
+                    : t('Upload photo','படத்தைப் பதிவேற்று','ఫోటో అప్‌లోడ్ చేయండి','फ़ोटो अपलोड करें')}
+              </button>
+              {preview && <button type="button" className="secondary" disabled={processing} onClick={() => {
+                onEdit();
+                setPhotoError(false);
+                setPhoto(user.hasProfilePhoto ? null : undefined);
+              }}>{t('Remove photo','படத்தை நீக்கு','ఫోటో తీసివేయండి','फ़ोटो हटाएँ')}</button>}
+            </div>
+            {photoError && <p role="alert">{t('Could not read this photo. Choose a valid JPEG, PNG or WebP up to 15 MB.',
+              'படத்தைப் படிக்க முடியவில்லை. 15 MB வரை JPEG, PNG அல்லது WebP படத்தைத் தேர்வு செய்யவும்.',
+              'ఫోటో చదవలేకపోయాం. 15 MB వరకు JPEG, PNG లేదా WebP ఎంచుకోండి.',
+              'फ़ोटो नहीं पढ़ सके। 15 MB तक की JPEG, PNG या WebP चुनें।')}</p>}
+          </div>
           <label>{t('Name', 'பெயர்', 'పేరు', 'नाम')}<input required maxLength={80} name="name" value={draft.name} autoComplete="name" onChange={e => change('name', e.target.value)} /></label>
           <LocationFields required state={draft.state} district={draft.district}
             onState={value => change('state', value)} onDistrict={value => change('district', value)} />
@@ -97,7 +149,7 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
           'मौसम और स्थानीय स्टॉक के लिए आपका ज़िला डिफ़ॉल्ट रहेगा।')}</small>
         <div className="profile-actions">
           <button disabled={busy || !ready || !changed}>{t('Save profile', 'சேமிக்கவும்', 'సేవ్ చేయండి', 'सहेजें')}</button>
-          {changed && <button type="button" className="secondary" disabled={busy} onClick={() => { setEdits(null); onEdit(); }}>
+          {changed && <button type="button" className="secondary" disabled={busy || processing} onClick={() => { clearEdits(); onEdit(); }}>
             {t('Discard changes','மாற்றங்களை நீக்கு','మార్పులు రద్దు చేయండి','बदलाव हटाएँ')}
           </button>}
         </div>

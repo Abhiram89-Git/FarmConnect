@@ -459,6 +459,33 @@ test('phone verification creates an account and saves a profile', async () => {
   }));
 });
 
+test('profile photo removal can be discarded and is only submitted on save', async () => {
+  window.history.replaceState({}, '', '/account');
+  const user = { id: 1, phone: null, name: 'Farmer', state: 'Tamil Nadu', district: 'Salem', hasProfilePhoto: 1 };
+  const updates = [];
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/session') return json({ mode: 'firebase', user });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/notifications') return json([]);
+    if (url === '/api/profile') {
+      updates.push(JSON.parse(options.body));
+      return json({ ...user, hasProfilePhoto: 0 });
+    }
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByText('Remove photo'));
+  expect(screen.queryByAltText('Profile photo')).toBeNull();
+  fireEvent.click(screen.getByText('Discard changes'));
+  expect(screen.getByAltText('Profile photo')).toHaveAttribute('src', '/api/profile/photo');
+  expect(updates).toHaveLength(0);
+  fireEvent.click(screen.getByText('Remove photo'));
+  fireEvent.click(screen.getByText('Save profile'));
+  await screen.findByText('Profile saved');
+  expect(updates).toEqual([{ name: 'Farmer', state: 'Tamil Nadu', district: 'Salem', photo: null }]);
+  expect(screen.queryByAltText('Profile photo')).toBeNull();
+});
+
 test('a saved theme applies when opening a catalog page directly', async () => {
   localStorage.setItem('darkMode', 'true');
   window.history.replaceState({}, '', '/crops');

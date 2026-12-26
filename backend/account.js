@@ -27,6 +27,7 @@ function setupAccounts(db) {
   const columns = db.prepare('PRAGMA table_info(users)').all();
   if (columns.some(column => column.name === 'googleId')) {
     if (!columns.some(column => column.name === 'suspendedAt')) db.exec('ALTER TABLE users ADD COLUMN suspendedAt INTEGER');
+    if (!columns.some(column => column.name === 'profilePhoto')) db.exec('ALTER TABLE users ADD COLUMN profilePhoto BLOB');
     return;
   }
   // SQLite cannot drop NOT NULL in place. Preserve user IDs and all referencing rows.
@@ -35,7 +36,7 @@ function setupAccounts(db) {
     db.exec(`CREATE TABLE users_new (
       id INTEGER PRIMARY KEY, phone TEXT UNIQUE, name TEXT NOT NULL DEFAULT '',
       state TEXT NOT NULL DEFAULT '', district TEXT NOT NULL DEFAULT '',
-      operatorRegisteredAt INTEGER, googleId TEXT UNIQUE, suspendedAt INTEGER,
+      operatorRegisteredAt INTEGER, googleId TEXT UNIQUE, suspendedAt INTEGER, profilePhoto BLOB,
       CHECK ((phone IS NULL) <> (googleId IS NULL))
     )`);
     if (columns.length) {
@@ -58,7 +59,8 @@ function setupAccounts(db) {
   }
 }
 
-const profileFields = 'id, phone, name, state, district, "operatorRegisteredAt", "suspendedAt"';
+const profileFields = `id, phone, name, state, district, "operatorRegisteredAt", "suspendedAt",
+  CASE WHEN "profilePhoto" IS NOT NULL THEN 1 ELSE 0 END AS "hasProfilePhoto"`;
 
 function requireSignedIn(req, res, next) {
   if (!req.user) fail(401, 'Sign in first.');
@@ -174,10 +176,16 @@ function registerAccount(app, db, local, deliverCode = code => console.log(`Loca
       return login(req, res, claims.phone_number);
     });
   }
-  app.put('/api/profile', requireUser, async (req, res) => {
-    const { name, state, district } = req.body;
-    const profile = await db.prepare(`UPDATE users SET name=?, state=?, district=? WHERE id=? RETURNING ${fields}`)
-      .get(text(name, 'name'), text(state, 'state'), districtName(state.trim(), text(district, 'district')), req.user.id);
+  const { profilePhotoUpload, sendPhoto } = require('./photos');
+  app.get('/api/profile/photo', requireSignedIn, async (req, res) => {
+    sendPhoto(res, await db.prepare('SELECT "profilePhoto" AS photo FROM users WHERE id=?').get(req.user.id));
+  });
+  app.put('/api/profile', requireUser, profilePhotoUpload, async (req, res) => {
+    const { name, state, district, photo } = req.body;
+    const values = [text(name, 'name'), text(state, 'state'), districtName(state.trim(), text(district, 'district'))];
+    if (photo !== undefined) values.push(photo);
+    const profile = await db.prepare(`UPDATE users SET name=?, state=?, district=?${photo === undefined ? '' : ', "profilePhoto"=?'}
+      WHERE id=? RETURNING ${fields}`).get(...values, req.user.id);
     res.json(publicProfile(profile));
   });
   app.post('/api/logout', async (req, res) => {

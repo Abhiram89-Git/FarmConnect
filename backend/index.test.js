@@ -499,9 +499,11 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   const [alert] = await buyer('/notifications');
   await buyer('/notifications/read', 'PATCH', { through: alert.id });
   assert.ok((await buyer('/notifications'))[0].readAt);
+  await owner('/profile', 'PUT', { ...profile, name: 'Operator', photo });
   const listing = await owner('/listings', 'POST', {
     ...profile, title: 'Test tractor', kind: 'equipment', machine: 'tractor', unit: 'hour', price: 100, operatorConsent: true
   }, 201);
+  assert.deepEqual(await guest(`/listings/${listing.id}/owner-photo`), await owner('/profile/photo'));
   assert.equal((await guest('/suggestions?q=TRACTOR'))[0].title, listing.title);
   assert.equal((await guest('/listings?kind=equipment&district=salem'))[0].ownerName, 'Operator');
   await buyer('/bookings', 'POST', { listingId: listing.id, startDate: '2099-01-01', hours: 1.5, location: 'Test' }, 201);
@@ -510,6 +512,8 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   await admin(suspendPath, 'PATCH', { suspend: true, suspendedAt: null, confirmed: true });
   assert.deepEqual(await guest('/suggestions?q=TRACTOR'), []);
   assert.deepEqual(await guest('/listings?kind=equipment'), []);
+  await guest(`/listings/${listing.id}/owner-photo`, 'GET', undefined, 404);
+  await owner('/profile', 'PUT', { ...profile, photo: null }, 403);
   await buyer('/bookings', 'POST', { listingId: listing.id, startDate: '2099-01-02', hours: 1, location: 'Test' }, 404);
   await owner(`/bookings/${booking.id}`, 'PATCH', { status: 'approved' });
   assert.equal((await buyer('/bookings'))[0].status, 'approved');
@@ -799,6 +803,38 @@ test('a second app instance reads saved listings and profiles from disk', async 
   assert.equal(row.ownerName, 'Test 1');
   assert.equal(row.title, item.title);
 });
+test('profile photos persist across edits and are public only through visible listings', async t => {
+  const { login, client } = await start(t);
+  const owner = await login(1);
+  const guest = client();
+  const sharp = require('sharp');
+  const photo = (await sharp({ create: { width: 640, height: 480, channels: 3, background: 'green' } })
+    .png().toBuffer()).toString('base64');
+  const details = { name: 'Farmer', district: 'Salem', state: 'Tamil Nadu' };
+  await guest('/profile/photo', 'GET', undefined, 401);
+  await owner('/profile', 'PUT', { ...details, photo });
+  await owner('/profile', 'PUT', { ...details, name: 'New name' });
+  assert.equal((await owner('/session')).user.hasProfilePhoto, 1);
+  const saved = await owner('/profile/photo');
+  const meta = await sharp(saved).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height], ['jpeg', 320, 240]);
+  await owner('/profile', 'PUT', { ...details, photo: 'invalid' }, 400);
+  assert.deepEqual(await owner('/profile/photo'), saved);
+  const { id } = await owner('/listings', 'POST', item, 201);
+  const url = `/listings/${id}/owner-photo`;
+  const [listing] = await guest('/listings?kind=crop');
+  assert.equal(listing.hasOwnerPhoto, 1);
+  assert.equal(listing.profilePhoto, undefined);
+  assert.deepEqual(await guest(url), saved);
+  await owner('/profile', 'PUT', { ...details, photo: null });
+  await guest(url, 'GET', undefined, 404);
+  await owner('/profile/photo', 'GET', undefined, 404);
+  await owner('/profile', 'PUT', { ...details, photo });
+  await owner(`/listings/${id}`, 'DELETE');
+  await guest(url, 'GET', undefined, 404);
+  assert.deepEqual(await owner('/profile/photo'), saved);
+});
+
 test('seller photos are available only for active crops and not embedded in search', async t => {
   const { login, client } = await start(t);
   const owner = await login(1);

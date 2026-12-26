@@ -4,9 +4,11 @@ const { crops } = require('./crops');
 const { districtName } = require('./telangana');
 const { transaction } = require('./database');
 
+const visibleListings = `FROM listings l JOIN users u ON u.id=l."ownerId"
+  WHERE u."suspendedAt" IS NULL AND l.active=1 AND (l.kind='crop' OR l.unit IN ('acre','hour'))`;
 const listingQuery = `SELECT l.id, l.kind, l.title, l.description, l.state, l.district,
-  l.quantity, l.price, l.unit, l.machine, l.crop, CASE WHEN l.photo IS NOT NULL THEN 1 ELSE 0 END AS "hasPhoto", l."ownerId", u.name "ownerName"
-  FROM listings l JOIN users u ON u.id=l."ownerId" WHERE u."suspendedAt" IS NULL AND l.active=1 AND (l.kind='crop' OR l.unit IN ('acre','hour'))`;
+  l.quantity, l.price, l.unit, l.machine, l.crop, CASE WHEN l.photo IS NOT NULL THEN 1 ELSE 0 END AS "hasPhoto", l."ownerId", u.name "ownerName",
+  CASE WHEN u."profilePhoto" IS NOT NULL THEN 1 ELSE 0 END AS "hasOwnerPhoto" ${visibleListings}`;
 
 function today() {
   return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
@@ -76,6 +78,9 @@ module.exports = function registerMarket(app, db, requireUser) {
       AND ${position}(lower(l.state),lower(?))>0 AND ${position}(lower(l.district),lower(?))>0 ORDER BY l.id DESC`)
       .all(kindOf(kind), text(q, 'search', 150, true), text(state, 'state', 80, true), text(district, 'district', 80, true));
     res.json(rows);
+  });
+  app.get('/api/listings/:id/owner-photo', async (req, res) => {
+    sendPhoto(res, await db.prepare(`SELECT u."profilePhoto" AS photo ${visibleListings} AND l.id=?`).get(req.params.id));
   });
   app.get('/api/listings/:id/photo', async (req, res) => {
     sendPhoto(res, await db.prepare(`SELECT photo FROM listings WHERE id=? AND active=1 AND kind='crop'

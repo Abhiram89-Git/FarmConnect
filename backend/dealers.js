@@ -1,4 +1,4 @@
-const { fail, text, requirePhone, requireAdmin } = require('./account');
+const { fail, text, requirePhone, requireAdmin, requireSignedIn } = require('./account');
 const { photoUpload, sendPhoto } = require('./photos');
 const { labelCrops } = require('./crops');
 const registerDealerOrders = require('./dealer-orders');
@@ -71,11 +71,12 @@ module.exports = function registerDealers(app, db, requireUser, checkoutEnabled 
   const ratings = `(SELECT ROUND(AVG(rating),1) FROM product_reviews WHERE "productId"=s.id AND status='approved') AS rating,
     (SELECT COUNT(*) FROM product_reviews WHERE "productId"=s.id AND status='approved') AS "reviewCount"`;
   const publicStock = `FROM dealer_stock s JOIN dealers d ON d.id=s."dealerId"
+    JOIN users seller ON seller.id=d."userId" AND seller."suspendedAt" IS NULL
     WHERE d.status='approved' AND d.expiry>=? AND s.quantity>0 AND s.archived=0
     AND EXISTS (SELECT 1 FROM ${pinsTable} WHERE value=?)`;
   const sellerOrders = registerDealerOrders(app, db, requireUser, { checkoutEnabled, publicStock, today, pinPattern, requireAdmin });
 
-  app.get('/api/dealer', requireUser, async (req, res) => {
+  app.get('/api/dealer', requireSignedIn, async (req, res) => {
     const dealer = await db.prepare(byUser).get(req.user.id);
     const stock = dealer ? (await db.prepare(`SELECT id,"dealerId",name,pack,price,quantity,"updatedAt",archived,crops,CASE WHEN photo IS NOT NULL THEN 1 ELSE 0 END AS "hasPhoto",${ratings}
       FROM dealer_stock s WHERE "dealerId"=? ORDER BY id DESC`).all(dealer.id)).map(withCrops) : [];
@@ -116,7 +117,8 @@ module.exports = function registerDealers(app, db, requireUser, checkoutEnabled 
   app.get('/api/admin/overview', requireUser, requireAdmin, async (req, res) => {
     res.json(await db.prepare(`SELECT
       (SELECT COUNT(*) FROM users) AS accounts,
-      (SELECT COUNT(*) FROM dealers WHERE status='approved' AND expiry>=?) AS "activeDealers",
+      (SELECT COUNT(*) FROM dealers d JOIN users u ON u.id=d."userId"
+        WHERE u."suspendedAt" IS NULL AND d.status='approved' AND d.expiry>=?) AS "activeDealers",
       (SELECT COUNT(*) FROM dealers WHERE status='pending') AS "pendingDealers",
       (SELECT COUNT(*) FROM dealer_orders) AS "dealerOrders",
       (SELECT COUNT(*) FROM demo_orders) AS "demoOrders"`).get(today()));
@@ -136,11 +138,14 @@ module.exports = function registerDealers(app, db, requireUser, checkoutEnabled 
       args.push(pattern, pattern, pattern);
     }
     const size = 10;
-    const rows = await db.prepare(`SELECT id, name, district, state,
+    const rows = await db.prepare(`SELECT id, name, district, state, phone, "googleId", "suspendedAt",
       CASE WHEN phone IS NULL THEN 'google' ELSE 'phone' END AS provider
       FROM users ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
       ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, size + 1, (Number(page) - 1) * size);
-    res.set('Cache-Control', 'no-store').json({ users: rows.slice(0, size), hasMore: rows.length > size });
+    const users = rows.slice(0, size).map(({ phone, googleId, ...profile }) => ({
+      ...profile, admin: app.locals.isAdminAccount({ phone, googleId })
+    }));
+    res.set('Cache-Control', 'no-store').json({ users, hasMore: rows.length > size });
   });
   app.get('/api/dealer/reviews', requireUser, requireAdmin, async (req, res) => {
     const { status } = req.query;

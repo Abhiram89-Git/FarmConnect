@@ -25,14 +25,17 @@ function requirePhone(req, res, next) {
 
 function setupAccounts(db) {
   const columns = db.prepare('PRAGMA table_info(users)').all();
-  if (columns.some(column => column.name === 'googleId')) return;
+  if (columns.some(column => column.name === 'googleId')) {
+    if (!columns.some(column => column.name === 'suspendedAt')) db.exec('ALTER TABLE users ADD COLUMN suspendedAt INTEGER');
+    return;
+  }
   // SQLite cannot drop NOT NULL in place. Preserve user IDs and all referencing rows.
   db.exec('PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE');
   try {
     db.exec(`CREATE TABLE users_new (
       id INTEGER PRIMARY KEY, phone TEXT UNIQUE, name TEXT NOT NULL DEFAULT '',
       state TEXT NOT NULL DEFAULT '', district TEXT NOT NULL DEFAULT '',
-      operatorRegisteredAt INTEGER, googleId TEXT UNIQUE,
+      operatorRegisteredAt INTEGER, googleId TEXT UNIQUE, suspendedAt INTEGER,
       CHECK ((phone IS NULL) <> (googleId IS NULL))
     )`);
     if (columns.length) {
@@ -55,7 +58,12 @@ function setupAccounts(db) {
   }
 }
 
-const profileFields = 'id, phone, name, state, district, "operatorRegisteredAt"';
+const profileFields = 'id, phone, name, state, district, "operatorRegisteredAt", "suspendedAt"';
+
+function requireSignedIn(req, res, next) {
+  if (!req.user) fail(401, 'Sign in first.');
+  next();
+}
 
 function registerAccount(app, db, local, deliverCode = code => console.log(`Local test OTP: ${code}`)) {
   if (!db.postgres) setupAccounts(db);
@@ -72,8 +80,10 @@ function registerAccount(app, db, local, deliverCode = code => console.log(`Loca
   const adminId = adminUid && digest(`${process.env.FIREBASE_PROJECT_ID}:${adminUid}`);
   app.locals.reviewEnabled = Boolean(adminPhone || adminId);
   const fields = adminId ? `${profileFields}, "googleId"` : profileFields;
+  const isAdminAccount = account => Boolean((adminPhone && account.phone === adminPhone) || (adminId && account.googleId === adminId));
+  app.locals.isAdminAccount = isAdminAccount;
   function publicProfile({ googleId, ...profile }) {
-    if ((adminPhone && profile.phone === adminPhone) || (adminId && googleId === adminId)) profile.admin = true;
+    if (isAdminAccount({ phone: profile.phone, googleId })) profile.admin = true;
     return profile;
   }
   app.use('/api', async (req, res, next) => {
@@ -85,10 +95,24 @@ function registerAccount(app, db, local, deliverCode = code => console.log(`Loca
     }
     next();
   });
-  function requireUser(req, res, next) {
-    if (!req.user) fail(401, 'Sign in first.');
+  const requireUser = [requireSignedIn, (req, res, next) => {
+    if (req.user.suspendedAt != null) fail(403, 'Account suspended. Only existing orders and bookings can be managed.');
     next();
-  }
+  }];
+  app.patch('/api/admin/users/:id/suspension', requireUser, requireAdmin, async (req, res) => {
+    const id = Number(req.params.id);
+    const { suspend, confirmed, suspendedAt } = req.body;
+    if (!Number.isSafeInteger(id) || id < 1 || confirmed !== true || typeof suspend !== 'boolean' ||
+        (suspend ? suspendedAt !== null : !Number.isSafeInteger(suspendedAt))) fail(400, 'Confirm the account status change.');
+    const target = await db.prepare(`SELECT ${fields} FROM users WHERE id=?`).get(id);
+    if (!target) fail(404, 'Account not found.');
+    if (id === req.user.id || (suspend && isAdminAccount(target))) fail(403, 'Administrator accounts cannot be suspended.');
+    const updated = suspend
+      ? await db.prepare('UPDATE users SET "suspendedAt"=? WHERE id=? AND "suspendedAt" IS NULL').run(Date.now(), id)
+      : await db.prepare('UPDATE users SET "suspendedAt"=NULL WHERE id=? AND "suspendedAt"=?').run(id, suspendedAt);
+    if (!updated.changes) fail(409, 'Account status changed. Refresh the dashboard.');
+    res.json({ ok: true });
+  });
   async function login(req, res, identity, google = false) {
     const column = google ? '"googleId"' : 'phone';
     const token = randomBytes(32).toString('hex');
@@ -168,4 +192,4 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-module.exports = { registerAccount, requirePhone, requireAdmin, fail, text };
+module.exports = { registerAccount, requireSignedIn, requirePhone, requireAdmin, fail, text };

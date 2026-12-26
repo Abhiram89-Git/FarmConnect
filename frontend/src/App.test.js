@@ -691,9 +691,29 @@ test('dealer registration sends affirmative contact consent and individual deliv
   expect(applications[0]).toMatchObject({ contactConsent: true, pins: ['507001', '507002'] });
 });
 
+test('suspended accounts retain orders, bookings and sign-out without publishing or shopping controls', async () => {
+  window.history.replaceState({}, '', '/tools');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: { id: 9, name: 'Operator', phone: '+919000000001', suspendedAt: 1000 }, mode: 'firebase' });
+    if (url === '/api/areas') return json(areas);
+    if (['/api/notifications', '/api/bookings', '/api/orders', '/api/dealer-orders'].includes(url)) return json([]);
+    throw new Error(url);
+  });
+  render(<App />);
+  expect(await screen.findByText(/Account suspended/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Refresh bookings' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Fertilizers' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link', { name: 'Orders' }));
+  expect(await screen.findByRole('heading', { name: 'My orders' })).toBeVisible();
+  fireEvent.click(screen.getByRole('link', { name: 'Profile' }));
+  expect(await screen.findByRole('button', { name: 'Sign out' })).toBeEnabled();
+  expect(screen.getByRole('textbox', { name: 'Name' })).toBeDisabled();
+});
+
 test('Google admin can open the overview and review queues from their profile', async () => {
   window.history.replaceState({}, '', '/account');
-  global.fetch.mockImplementation(async url => {
+  const changes = [];
+  global.fetch.mockImplementation(async (url, options) => {
     if (url === '/api/session') return json({ user: { id: 9, phone: null, name: 'Reviewer', admin: true }, mode: 'firebase' });
     if (url === '/api/areas') return json(areas);
     if (url === '/api/admin/overview') return json({ accounts: 27, pendingDealers: 0, activeDealers: 2, dealerOrders: 4, demoOrders: 18 });
@@ -708,11 +728,18 @@ test('Google admin can open the overview and review queues from their profile', 
       const match = params.get('type') === 'demo' && params.get('status') === 'cancelled' && params.get('id') === '42';
       return json({ orders: match ? [{ id: 42, status: 'cancelled', placedAt: 1000, cancelledAt: 2000, total: 360, items: [item] }] : [], hasMore: false });
     }
+    if (url === '/api/admin/users/11/suspension') {
+      changes.push(JSON.parse(options.body));
+      return json({ ok: true });
+    }
     if (url.startsWith('/api/admin/users?')) {
       const params = new URLSearchParams(url.split('?')[1]);
       if (params.get('page') === '2') return json({ users: [{ id: 1, provider: 'phone', name: 'Older farmer' }], hasMore: false });
       if (params.get('provider') === 'phone') return json({ users: [], hasMore: false });
-      return json({ users: [{ id: 11, provider: 'google', name: 'Test farmer' }], hasMore: true });
+      return json({ users: [
+        { id: 11, provider: 'google', name: 'Test farmer', suspendedAt: changes.length === 1 ? 123 : null },
+        { id: 9, provider: 'google', name: 'Reviewer', admin: true, suspendedAt: null }
+      ], hasMore: true });
     }
     if (url === '/api/dealer/moderation' || url === '/api/dealer/reviews') return json([]);
     throw new Error(url);
@@ -727,6 +754,17 @@ test('Google admin can open the overview and review queues from their profile', 
   expect(await screen.findByText('No applications')).toBeInTheDocument();
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/dealer/moderation')).toBe(true);
   expect(await screen.findByText(/#11 · Test farmer/)).toBeInTheDocument();
+  expect(screen.queryByText('Suspend #9')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText('Suspend #11'));
+  expect(changes).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  fireEvent.click(await screen.findByText('Reactivate #11'));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await screen.findByText('Suspend #11');
+  expect(changes).toEqual([
+    { suspend: true, confirmed: true, suspendedAt: null },
+    { suspend: false, confirmed: true, suspendedAt: 123 }
+  ]);
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   expect(await screen.findByText(/Older farmer/)).toBeInTheDocument();
   fireEvent.change(screen.getByRole('combobox', { name: 'Sign-in method' }), { target: { value: 'phone' } });

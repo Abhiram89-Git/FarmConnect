@@ -1,4 +1,4 @@
-const { text, fail } = require('./account');
+const { text, fail, requireSignedIn } = require('./account');
 const { districts } = require('./telangana');
 
 const products = [
@@ -65,12 +65,12 @@ module.exports = function registerShop(app, db, requireUser) {
       WHERE "userId"=? AND "cancelledAt" IS NULL ORDER BY id DESC LIMIT 6`).all(req.user.id);
     res.json(orders.flatMap(order => JSON.parse(order.items).map(item => item.id)));
   });
-  app.get('/api/orders', requireUser, async (req, res) => {
+  app.get('/api/orders', requireSignedIn, async (req, res) => {
     const orders = await db.prepare(`SELECT id, address, pin, items, total, "createdAt", "cancelledAt"
       FROM demo_orders WHERE "userId"=? ORDER BY id DESC`).all(req.user.id);
     res.json(orders.map(order => ({ ...order, items: JSON.parse(order.items) })));
   });
-  app.post('/api/orders/:id/cancel', requireUser, async (req, res) => {
+  app.post('/api/orders/:id/cancel', requireSignedIn, async (req, res) => {
     const order = await db.prepare(`UPDATE demo_orders SET "cancelledAt"=COALESCE("cancelledAt", ?)
       WHERE id=? AND "userId"=? RETURNING id, "cancelledAt"`).get(Date.now(), req.params.id, req.user.id);
     if (!order) fail(404, 'Order not found.');

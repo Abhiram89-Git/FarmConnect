@@ -270,9 +270,23 @@ The overview counts registered accounts, active dealers, pending applications
 and all dealer and demo orders separately, including cancelled orders.
 **User management** lists ten accounts per page, highest account ID first.
 Search by profile name, district or state (stored English location names)
-and filter by Google or phone sign-in. The read-only directory shows the
+and filter by Google or phone sign-in. The directory shows the
 FarmConnect account ID, name, location and sign-in method, not contact
 details or Firebase identifiers.
+
+Before deploying account moderation to an existing PostgreSQL database,
+verify a fresh backup and run [postgres-suspension.sql](backend/postgres-suspension.sql)
+once as schema owner. SQLite upgrades automatically. Existing accounts
+start active. **Suspend** and **Reactivate** require confirmation. Admins
+cannot suspend themselves or other configured admins.
+
+Suspension applies to the selected FarmConnect account, not its Firebase
+identity or a separate phone/Google profile. It blocks new activity on
+subsequent requests without ending existing sessions. Refresh an open tab
+to see the status change. Users retain notifications, sign-out, and normal
+management of existing orders and bookings. Public crop listings, equipment
+and dealer stock are hidden until reactivation; withdrawn listings, expired
+licences and unavailable stock remain subject to the usual visibility rules.
 
 **Order analytics** shows the last 7 or 30 calendar days including today in
 India. Daily counts include all dealer orders placed that day, including

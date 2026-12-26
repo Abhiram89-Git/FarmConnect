@@ -1,4 +1,4 @@
-const { text, fail, requirePhone } = require('./account');
+const { text, fail, requirePhone, requireSignedIn } = require('./account');
 const { photoUpload, sendPhoto } = require('./photos');
 const { crops } = require('./crops');
 const { districtName } = require('./telangana');
@@ -6,7 +6,7 @@ const { transaction } = require('./database');
 
 const listingQuery = `SELECT l.id, l.kind, l.title, l.description, l.state, l.district,
   l.quantity, l.price, l.unit, l.machine, l.crop, CASE WHEN l.photo IS NOT NULL THEN 1 ELSE 0 END AS "hasPhoto", l."ownerId", u.name "ownerName"
-  FROM listings l JOIN users u ON u.id=l."ownerId" WHERE l.active=1 AND (l.kind='crop' OR l.unit IN ('acre','hour'))`;
+  FROM listings l JOIN users u ON u.id=l."ownerId" WHERE u."suspendedAt" IS NULL AND l.active=1 AND (l.kind='crop' OR l.unit IN ('acre','hour'))`;
 
 function today() {
   return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
@@ -64,7 +64,8 @@ module.exports = function registerMarket(app, db, requireUser) {
     const state = text(req.query.state, 'state', 80, true);
     const district = text(req.query.district, 'district', 80, true);
     res.json(await db.prepare(`SELECT title, kind FROM listings
-      WHERE active=1 AND (kind='crop' OR unit IN ('acre','hour')) AND ${position}(lower(title), lower(?))>0
+      WHERE active=1 AND "ownerId" IN (SELECT id FROM users WHERE "suspendedAt" IS NULL)
+      AND (kind='crop' OR unit IN ('acre','hour')) AND ${position}(lower(title), lower(?))>0
       AND ${position}(lower(state), lower(?))>0 AND ${position}(lower(district), lower(?))>0
       GROUP BY title, kind ORDER BY ${position}(lower(title), lower(?)), lower(title) LIMIT 5`).all(query, state, district, query));
   });
@@ -77,7 +78,8 @@ module.exports = function registerMarket(app, db, requireUser) {
     res.json(rows);
   });
   app.get('/api/listings/:id/photo', async (req, res) => {
-    sendPhoto(res, await db.prepare("SELECT photo FROM listings WHERE id=? AND active=1 AND kind='crop'").get(req.params.id));
+    sendPhoto(res, await db.prepare(`SELECT photo FROM listings WHERE id=? AND active=1 AND kind='crop'
+      AND "ownerId" IN (SELECT id FROM users WHERE "suspendedAt" IS NULL)`).get(req.params.id));
   });
   app.post('/api/listings', requireUser, requirePhone, profile, photoUpload, async (req, res) => {
     const { kind, title, description, state, district, price, unit, quantity } = req.body;
@@ -105,6 +107,7 @@ module.exports = function registerMarket(app, db, requireUser) {
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`).get(req.user.id, kind, text(title, 'title', 120), text(description, 'description', 1500, true),
         text(state, 'state'), districtName(state.trim(), text(district, 'district')), price, amount, text(unit, 'unit', 30), machine, crop, req.body.photo ?? null);
       created = await db.prepare(listing).get(result.id);
+      if (!created) fail(409, 'Listing unavailable. Refresh your account.');
       if (kind === 'equipment') {
         created.operatorRegisteredAt = (await db.prepare('SELECT "operatorRegisteredAt" FROM users WHERE id=?').get(req.user.id)).operatorRegisteredAt;
       }
@@ -113,7 +116,7 @@ module.exports = function registerMarket(app, db, requireUser) {
   });
   app.get('/api/listings/:id/contact', requireUser, async (req, res) => {
     const owner = await db.prepare(`SELECT u.name,u.phone FROM listings l JOIN users u ON u.id=l."ownerId"
-      WHERE l.id=? AND l.active=1 AND l.kind='crop'`).get(req.params.id);
+      WHERE l.id=? AND u."suspendedAt" IS NULL AND l.active=1 AND l.kind='crop'`).get(req.params.id);
     if (!owner) fail(404, 'Listing unavailable.');
     res.json(owner);
   });
@@ -127,7 +130,7 @@ module.exports = function registerMarket(app, db, requireUser) {
     });
     res.json({ ok: true });
   });
-  app.get('/api/bookings', requireUser, async (req, res) => {
+  app.get('/api/bookings', requireSignedIn, async (req, res) => {
     res.json(await db.prepare(`SELECT b.*,l.title,l.price,l.unit,l.machine,l."ownerId",o.name "ownerName",r.name "requesterName",
       CASE WHEN b.status='approved' THEN CASE WHEN l."ownerId"=? THEN r.phone ELSE o.phone END END phone
       FROM bookings b JOIN listings l ON b."listingId"=l.id JOIN users o ON l."ownerId"=o.id
@@ -161,7 +164,7 @@ module.exports = function registerMarket(app, db, requireUser) {
     });
     res.status(201).json({ ok: true, total });
   });
-  app.patch('/api/bookings/:id', requireUser, async (req, res) => {
+  app.patch('/api/bookings/:id', requireSignedIn, async (req, res) => {
     const { status } = req.body;
     if (!['approved', 'rejected', 'cancelled'].includes(status)) fail(400, 'Invalid booking status.');
     await transaction(db, 'market', async db => {

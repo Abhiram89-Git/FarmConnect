@@ -1,4 +1,4 @@
-const { fail, requireAdmin, text } = require('./account');
+const { fail, requireAdmin, requireSignedIn, text } = require('./account');
 const { transaction } = require('./database');
 
 function setupInbox(db) {
@@ -71,7 +71,7 @@ module.exports = function registerNotifications(app, db, requireUser) {
     res.json({ recipients });
   });
 
-  app.get('/api/notifications', requireUser, async (req, res) => {
+  app.get('/api/notifications', requireSignedIn, async (req, res) => {
     const rows = await db.prepare(`SELECT id,"orderId",audience,stage,"createdAt","readAt",announcement FROM order_notifications
       WHERE "userId"=? AND ("readAt" IS NULL OR id IN (
         SELECT id FROM order_notifications WHERE "userId"=? ORDER BY id DESC LIMIT 30
@@ -79,7 +79,7 @@ module.exports = function registerNotifications(app, db, requireUser) {
     res.json(rows.map(({ announcement, ...row }) => announcement === null ? row : { ...row, announcement }));
   });
 
-  app.patch('/api/notifications/read', requireUser, async (req, res) => {
+  app.patch('/api/notifications/read', requireSignedIn, async (req, res) => {
     const { through } = req.body;
     if (!Number.isSafeInteger(through) || through < 1) fail(400, 'Invalid notification reference.');
     await db.prepare(`UPDATE order_notifications SET "readAt"=?

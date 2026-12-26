@@ -1,4 +1,4 @@
-const { fail, text, requirePhone } = require('./account');
+const { fail, text, requirePhone, requireSignedIn } = require('./account');
 
 const { transaction } = require('./database');
 
@@ -23,7 +23,7 @@ module.exports = function registerDealerOrders(app, db, requireUser, { checkoutE
     CASE WHEN o.status NOT IN ('cancelled','delivered') THEN o.pin END AS pin,
     CASE WHEN o.status NOT IN ('cancelled','delivered') THEN u.phone END AS phone
     FROM dealer_orders o JOIN users u ON u.id=o."buyerId" WHERE o."dealerId"=? ORDER BY o.id DESC`);
-  app.get('/api/dealer-orders', requireUser, async (req, res) => res.json(await buyers.all(req.user.id)));
+  app.get('/api/dealer-orders', requireSignedIn, async (req, res) => res.json(await buyers.all(req.user.id)));
 
   app.get('/api/admin/analytics', requireUser, requireAdmin, async (req, res) => {
     const { days = '7' } = req.query;
@@ -117,7 +117,7 @@ module.exports = function registerDealerOrders(app, db, requireUser, { checkoutE
     res.status(201).json(result);
   });
 
-  app.patch('/api/dealer-orders/:id', requireUser, async (req, res) => {
+  app.patch('/api/dealer-orders/:id', requireSignedIn, async (req, res) => {
     const { status } = req.body;
     if (!['confirmed', 'dispatched', 'delivered', 'cancelled'].includes(status)) fail(400, 'Invalid order status.');
     await transaction(db, 'dealers', async db => {

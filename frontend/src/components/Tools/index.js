@@ -194,6 +194,9 @@ export default function Tools() {
   const [revision, setRevision] = useState(0)
   const refresh = () => setRevision(value => value + 1)
   const title = t('My bookings & requests', 'என் முன்பதிவுகளும் கோரிக்கைகளும்', 'నా బుకింగ్‌లు, అభ్యర్థనలు', 'मेरी बुकिंग और अनुरोध')
+  if (user?.suspendedAt) return <div className="trade trade-stack">
+    <Requests title={title} revision={revision} refresh={refresh} machines={machines} />
+  </div>
   return <div key={user?.id} className="trade trade-stack">
     {user && <button className="trade-button rental-jump" onClick={() => document.getElementById('rental-requests').focus()}>
       <CalendarDays size={18} aria-hidden="true" /> {title} ↓

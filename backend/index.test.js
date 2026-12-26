@@ -189,7 +189,7 @@ test('only the configured Google UID can administer reviews and see platform cou
   });
   assert.deepEqual(await admin('/dealer/reviews'), []);
   assert.deepEqual(await admin('/dealer/moderation'), []);
-  const expected = { id: login.id, name: 'Reviewer', state: 'Tamil Nadu', district: 'Salem', provider: 'google' };
+  const expected = { id: login.id, name: 'Reviewer', state: 'Tamil Nadu', district: 'Salem', provider: 'google', admin: true, suspendedAt: null };
   for (const q of ['review', 'SALEM', 'Tamil%20Nadu']) {
     assert.deepEqual(await admin(`/admin/users?provider=google&q=${q}`), { users: [expected], hasMore: false });
   }
@@ -330,6 +330,38 @@ async function checkoutShop(t, postgresPool) {
   };
   return { ...shop, order };
 }
+
+test('suspension protects admins, hides dealer stock and preserves existing order management', async t => {
+  const { admin, buyer, owner, guest, order } = await checkoutShop(t);
+  const { id } = await buyer('/dealer-orders', 'POST', order, 201);
+  const ownerId = (await owner('/session')).user.id;
+  const adminId = (await admin('/session')).user.id;
+  const path = `/admin/users/${ownerId}/suspension`;
+  const suspend = { suspend: true, suspendedAt: null, confirmed: true };
+  await guest(path, 'PATCH', suspend, 401);
+  await buyer(path, 'PATCH', suspend, 403);
+  await admin(`/admin/users/${adminId}/suspension`, 'PATCH', suspend, 403);
+  await admin(path, 'PATCH', { ...suspend, confirmed: false }, 400);
+  await admin(path, 'PATCH', suspend);
+  await admin(path, 'PATCH', suspend, 409);
+  const { suspendedAt } = (await owner('/session')).user;
+  assert.ok(suspendedAt);
+  assert.equal((await admin('/admin/users')).users.find(row => row.id === ownerId).suspendedAt, suspendedAt);
+  assert.deepEqual(await guest('/dealer-products?pin=507001'), []);
+  await buyer(`/dealer-products/${order.productId}/contact?pin=507001`, 'GET', undefined, 404);
+  await buyer('/dealer-orders', 'POST', { ...order, quantity: 1, requestId: crypto.randomUUID() }, 409);
+  for (const route of ['/dealer/stock', '/listings', '/bookings', '/orders', '/dealer-orders', '/chat']) {
+    await owner(route, 'POST', {}, 403);
+  }
+  assert.equal((await owner('/dealer')).orders[0].id, id);
+  await owner(`/dealer-orders/${id}`, 'PATCH', { status: 'confirmed' });
+  await buyer(`/dealer-orders/${id}`, 'PATCH', { status: 'cancelled' });
+  assert.ok((await owner('/notifications')).length);
+  await admin(path, 'PATCH', { suspend: false, suspendedAt: suspendedAt - 1, confirmed: true }, 409);
+  await admin(path, 'PATCH', { suspend: false, suspendedAt, confirmed: true });
+  assert.equal((await guest('/dealer-products?pin=507001'))[0].quantity, stock.quantity);
+  assert.equal((await owner('/session')).user.suspendedAt, null);
+});
 
 test('confirmed announcements reach current accounts once with independent read receipts', async t => {
   const { admin, buyer, owner, guest } = await approvedShop(t);
@@ -474,8 +506,15 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   assert.equal((await guest('/listings?kind=equipment&district=salem'))[0].ownerName, 'Operator');
   await buyer('/bookings', 'POST', { listingId: listing.id, startDate: '2099-01-01', hours: 1.5, location: 'Test' }, 201);
   const [booking] = await owner('/bookings');
+  const suspendPath = `/admin/users/${listing.ownerId}/suspension`;
+  await admin(suspendPath, 'PATCH', { suspend: true, suspendedAt: null, confirmed: true });
+  assert.deepEqual(await guest('/suggestions?q=TRACTOR'), []);
+  assert.deepEqual(await guest('/listings?kind=equipment'), []);
+  await buyer('/bookings', 'POST', { listingId: listing.id, startDate: '2099-01-02', hours: 1, location: 'Test' }, 404);
   await owner(`/bookings/${booking.id}`, 'PATCH', { status: 'approved' });
   assert.equal((await buyer('/bookings'))[0].status, 'approved');
+  await admin(suspendPath, 'PATCH', { suspend: false, suspendedAt: (await owner('/session')).user.suspendedAt, confirmed: true });
+  assert.equal((await guest('/suggestions?q=TRACTOR'))[0].title, listing.title);
   const nativeFetch = global.fetch;
   process.env.DATA_GOV_IN_API_KEY = 'test';
   let offline = false;

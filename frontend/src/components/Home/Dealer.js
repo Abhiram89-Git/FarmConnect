@@ -294,7 +294,7 @@ export function AdminDashboard() {
         </div>}</Results>
         <OrderAnalytics revision={revision} />
         <Announcements />
-        <UserDirectory revision={revision} />
+        <UserDirectory revision={revision} refresh={refresh} />
         <AdminOrders revision={revision} />
         <Reviews revision={revision} refresh={refresh} />
         <Moderation key={revision} />
@@ -373,6 +373,12 @@ export default function Dealer() {
   const [revision, setRevision] = useState(0)
   const refresh = () => setRevision(n => n + 1)
   const result = useResults(user && user.phone !== null ? '/dealer' : null, `${user?.id}:${revision}`)
+  if (user?.suspendedAt && user.phone !== null) return <div className="trade trade-stack">
+    <button className="trade-button" onClick={refresh}>{t('Refresh','புதுப்பி','తాజాగా చూపండి','रीफ़्रेश करें')}</button>
+    <Results result={result}>{({ orders, dealer }) => orders.length
+      ? <DealerOrders rows={orders} seller active={dealer?.active} refresh={refresh} />
+      : <p>{t('No incoming orders','ஆர்டர்கள் இல்லை','ఆర్డర్లు లేవు','कोई ऑर्डर नहीं')}</p>}</Results>
+  </div>
   return <div className="trade trade-stack">
     <div className="trade-row">
       <h1>{t('Dealer dashboard','விற்பனையாளர் பகுதி','డీలర్ విభాగం','विक्रेता पैनल')}</h1>

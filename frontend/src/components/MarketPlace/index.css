@@ -114,18 +114,20 @@
 
 .admin-users li {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr 1fr auto auto;
   align-items: center;
   gap: 8px;
   padding: 12px 0;
   border-top: 1px solid var(--line);
 }
 
-.admin-users li span:last-child { color: var(--green); }
+.admin-users li > span:last-of-type { color: var(--green); }
+.admin-users .account-confirmation { grid-column: 1 / -1; }
 
-@media (max-width: 600px) {
+@media (max-width: 850px) {
   .admin-users li { grid-template-columns: 1fr auto; }
   .admin-users li span:first-of-type { grid-column: 1 / -1; grid-row: 2; }
+  .admin-users li > .trade-row { grid-column: 1 / -1; }
 }
 
 .admin-count {

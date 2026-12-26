@@ -5,11 +5,12 @@ module.exports = async function coverage(db) {
   const pins = db.postgres ? 'json_array_elements_text(d.pins::json)' : 'json_each(d.pins)';
   const stock = await db.prepare(`SELECT COUNT(DISTINCT d.id) dealers, COUNT(DISTINCT s.id) products,
       COUNT(DISTINCT p.value) pins
-    FROM dealers d JOIN dealer_stock s ON d.id=s."dealerId" CROSS JOIN ${pins} p
+    FROM dealers d JOIN dealer_stock s ON d.id=s."dealerId"
+    JOIN users u ON u.id=d."userId" AND u."suspendedAt" IS NULL CROSS JOIN ${pins} p
     WHERE d.status='approved' AND d.expiry>=?
       AND s.quantity>0 AND s.archived=0`).get(today);
   const rows = await db.prepare(`SELECT DISTINCT kind, district FROM listings
-    WHERE active=1 AND lower(state)='telangana'
+    WHERE active=1 AND "ownerId" IN (SELECT id FROM users WHERE "suspendedAt" IS NULL) AND lower(state)='telangana'
       AND (kind='crop' OR (kind='equipment' AND unit IN ('acre','hour')))`).all();
   const covered = kind => rows.filter(row => row.kind === kind).map(row => districtName('Telangana', row.district));
   const snapshot = await db.prepare('SELECT payload FROM mandi_snapshots WHERE name=?').get('Telangana-government');

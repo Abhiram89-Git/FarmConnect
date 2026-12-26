@@ -76,7 +76,7 @@ function AppLayout() {
             <span>Farm<span className="brand-accent">Connect</span></span>
           </NavLink>
           <nav className="site-navigation" aria-label={t('Main navigation','முதன்மை வழிசெலுத்தல்','ప్రధాన మెనూ','मुख्य मेन्यू')}>
-            {pages.map(({ path, icon: Icon, label }) => (
+            {!user?.suspendedAt && pages.map(({ path, icon: Icon, label }) => (
               <NavLink key={path} to={path} end={path === '/'} className={({ isActive }) => `site-nav-link${isActive ? ' is-active' : ''}`}>
                 <Icon size={19} aria-hidden="true" />
                 <span>{label}</span>
@@ -92,20 +92,34 @@ function AppLayout() {
               {Object.entries(languages).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
             </select>
             {user && <NotificationBell feed={feed} title={notifications} />}
-            <NavLink to="/cart" aria-label={`${cartLabel} (${cart.count})`} title={cartLabel}><ShoppingCart size={20} />{cart.count > 0 && <b>{cart.count}</b>}</NavLink>
+            {!user?.suspendedAt && <NavLink to="/cart" aria-label={`${cartLabel} (${cart.count})`} title={cartLabel}><ShoppingCart size={20} />{cart.count > 0 && <b>{cart.count}</b>}</NavLink>}
             <NavLink to="/account" aria-label={accountLabel} title={accountLabel}><CircleUserRound size={22} /><span>{accountLabel}</span></NavLink>
           </div>
         </div>
       </header>
       <main id="main-content" className="site-main" tabIndex={-1}>
-        {['/', '/fertilizers', '/marketplace', '/tools', '/cart'].includes(pathname) && <LocationPicker />}
+        {user?.suspendedAt && <section className="trade trade-stack">
+          <p className="farm-warning" role="alert">{t('Account suspended. You can still manage existing orders and bookings.',
+            'கணக்கு இடைநிறுத்தப்பட்டுள்ளது. பழைய ஆர்டர்களையும் முன்பதிவுகளையும் நிர்வகிக்கலாம்.',
+            'ఖాతా నిలిపివేయబడింది. ఇప్పటికే ఉన్న ఆర్డర్లు, బుకింగ్‌లను నిర్వహించవచ్చు.',
+            'खाता निलंबित है। पुराने ऑर्डर और बुकिंग का प्रबंधन कर सकते हैं।')}</p>
+          <div className="trade-row">
+            <NavLink to="/orders">{secondary['/orders']}</NavLink>
+            {user.phone && <>
+              <NavLink to="/dealer">{t('Incoming orders','பெற்ற ஆர்டர்கள்','వచ్చిన ఆర్డర్లు','प्राप्त ऑर्डर')}</NavLink>
+              <NavLink to="/tools">{t('My bookings','என் முன்பதிவுகள்','నా బుకింగ్‌లు','मेरी बुकिंग')}</NavLink>
+            </>}
+          </div>
+        </section>}
+        {!user?.suspendedAt && ['/', '/fertilizers', '/marketplace', '/tools', '/cart'].includes(pathname) && <LocationPicker />}
         {guides[pathname] && (
           <div className="page-intro">
             <h1>{title}</h1>
             {pathname === '/irrigation' && <p>{t('Sample community feed. New posts last until you leave this page.', 'மாதிரி பதிவுகள். இந்தப் பக்கத்தை விட்டு வெளியேறும்போது புதிய பதிவுகள் மறையும்.', 'నమూనా ఫీడ్. ఈ పేజీ వదిలితే కొత్త పోస్ట్‌లు పోతాయి.', 'नमूना फ़ीड। पेज छोड़ने पर नई पोस्ट हट जाएँगी।')}</p>}
           </div>
         )}
-        <Routes>
+        {user?.suspendedAt && !['/orders', '/dealer', '/tools', '/account', '/notifications'].includes(pathname)
+          ? <Navigate to="/account" replace /> : <Routes>
           <Route path="/" element={<Home guides={guides} />} />
           <Route path="/fertilizers" element={<Catalog cart={cart} />} />
           <Route path="/cart" element={<Cart cart={cart} />} />
@@ -121,7 +135,7 @@ function AppLayout() {
           <Route path="/tools" element={<Tools />} />
           <Route path="/irrigation" element={<Irrigation />} />
           <Route path="/crops" element={<Crops initialQuery={new URLSearchParams(search).get('q')} />} />
-        </Routes>
+        </Routes>}
       </main>
     </div>
   )

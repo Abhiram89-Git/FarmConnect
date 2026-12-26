@@ -86,7 +86,7 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
         if (ready && changed && !busy) onSave(draft, () => setEdits(null));
       }}>
         <h2>{t('Personal details','தனிப்பட்ட விவரங்கள்','వ్యక్తిగత వివరాలు','व्यक्तिगत जानकारी')}</h2>
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy || !!user.suspendedAt}>
           <label>{t('Name', 'பெயர்', 'పేరు', 'नाम')}<input required maxLength={80} name="name" value={draft.name} autoComplete="name" onChange={e => change('name', e.target.value)} /></label>
           <LocationFields required state={draft.state} district={draft.district}
             onState={value => change('state', value)} onDistrict={value => change('district', value)} />
@@ -106,7 +106,7 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
       </form>
       <div className="profile-shortcuts">
         <h2>{t('Quick links','விரைவு இணைப்புகள்','త్వరిత లింకులు','त्वरित लिंक')}</h2>
-        {links.map(([path, Icon, label]) => <Link key={path} to={path}>
+        {!user.suspendedAt && links.map(([path, Icon, label]) => <Link key={path} to={path}>
           <Icon size={19} aria-hidden="true" />{label}<ChevronRight size={16} aria-hidden="true" />
         </Link>)}
         <button className="secondary" type="button" disabled={busy} onClick={onLogout}>

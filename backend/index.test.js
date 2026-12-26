@@ -171,9 +171,11 @@ test('only the configured Google UID can administer reviews and see platform cou
   const other = client();
   t.mock.method(require('firebase-admin/auth').getAuth(), 'verifyIdToken', async uid => ({ ...googleClaims(), uid }));
   await other('/admin/overview', 'GET', undefined, 401);
+  await other('/admin/users', 'GET', undefined, 401);
   await other('/auth/firebase', 'POST', { token: 'another', admin: true });
   assert.equal((await other('/dealer')).reviewEnabled, true);
   await other('/admin/overview', 'GET', undefined, 403);
+  await other('/admin/users', 'GET', undefined, 403);
   await other('/dealer/moderation', 'GET', undefined, 403);
   const login = await admin('/auth/firebase', 'POST', { token: 'test-google' });
   assert.equal(login.admin, true);
@@ -187,6 +189,25 @@ test('only the configured Google UID can administer reviews and see platform cou
   });
   assert.deepEqual(await admin('/dealer/reviews'), []);
   assert.deepEqual(await admin('/dealer/moderation'), []);
+  const expected = { id: login.id, name: 'Reviewer', state: 'Tamil Nadu', district: 'Salem', provider: 'google' };
+  for (const q of ['review', 'SALEM', 'Tamil%20Nadu']) {
+    assert.deepEqual(await admin(`/admin/users?provider=google&q=${q}`), { users: [expected], hasMore: false });
+  }
+  for (const filter of ['provider=phone', 'q=%25', 'q=_']) {
+    assert.deepEqual((await admin(`/admin/users?${filter}`)).users, []);
+  }
+  for (const filter of ['page=0', 'page=1.5', 'provider=unknown']) {
+    await admin(`/admin/users?${filter}`, 'GET', undefined, 400);
+  }
+  for (let i = 0; i < 9; i++) await other('/auth/firebase', 'POST', { token: `fixture-${i}` });
+  const first = await admin('/admin/users');
+  assert.equal(first.users.length, 10);
+  assert.equal(first.hasMore, true);
+  assert.deepEqual(first.users.at(-1), expected);
+  const last = await admin('/admin/users?page=2');
+  assert.equal(last.users.length, 1);
+  assert.ok(last.users[0].id < expected.id);
+  assert.equal(last.hasMore, false);
   await admin('/dealer', 'POST', {}, 403);
   await admin('/dealer-orders', 'POST', {}, 403);
 });
@@ -381,6 +402,11 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   assert.equal(google.phone, null);
   await guest('/profile', 'PUT', profile);
   assert.equal((await guest('/session')).user.name, profile.name);
+  const directory = await admin(`/admin/users?provider=google&q=${encodeURIComponent(profile.district)}`);
+  assert.deepEqual(directory.users.map(row => row.id), [google.id]);
+  const phones = await admin('/admin/users?provider=phone');
+  assert.ok(phones.users.length >= 3);
+  assert.ok(phones.users.every(row => row.provider === 'phone' && !('phone' in row)));
   await guest('/dealer-orders', 'POST', order, 403);
   await pg.exec('RESET ROLE; ALTER TABLE farmconnect.users RENAME COLUMN "googleId" TO missing_google_id');
   t.mock.method(console, 'error', () => {});

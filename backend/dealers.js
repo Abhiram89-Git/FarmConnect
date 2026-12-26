@@ -125,6 +125,27 @@ module.exports = function registerDealers(app, db, requireUser, checkoutEnabled 
       (SELECT COUNT(*) FROM dealer_orders) AS "dealerOrders",
       (SELECT COUNT(*) FROM demo_orders) AS "demoOrders"`).get(today()));
   });
+  app.get('/api/admin/users', requireUser, requireAdmin, async (req, res) => {
+    const { provider = 'all', page = '1' } = req.query;
+    const query = text(req.query.q, 'search', 80, true);
+    if (!['all', 'google', 'phone'].includes(provider)) fail(400, 'Invalid sign-in method.');
+    if (typeof page !== 'string' || !/^[1-9]\d{0,8}$/.test(page)) fail(400, 'Invalid page.');
+    const conditions = [];
+    const args = [];
+    if (provider !== 'all') conditions.push(provider === 'google' ? 'phone IS NULL' : 'phone IS NOT NULL');
+    if (query) {
+      const pattern = `%${query.replace(/[!%_]/g, '!$&')}%`;
+      conditions.push(`(LOWER(name) LIKE LOWER(?) ESCAPE '!' OR LOWER(district) LIKE LOWER(?) ESCAPE '!'
+        OR LOWER(state) LIKE LOWER(?) ESCAPE '!')`);
+      args.push(pattern, pattern, pattern);
+    }
+    const size = 10;
+    const rows = await db.prepare(`SELECT id, name, district, state,
+      CASE WHEN phone IS NULL THEN 'google' ELSE 'phone' END AS provider
+      FROM users ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+      ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, size + 1, (Number(page) - 1) * size);
+    res.set('Cache-Control', 'no-store').json({ users: rows.slice(0, size), hasMore: rows.length > size });
+  });
   app.get('/api/dealer/reviews', requireUser, requireAdmin, async (req, res) => {
     const rows = await db.prepare(`SELECT d.*,u.name,u.phone FROM dealers d JOIN users u ON u.id=d."userId"
       WHERE d."userId"<>? AND d.status<>'rejected' ORDER BY d.status DESC,d.id`).all(req.user.id);

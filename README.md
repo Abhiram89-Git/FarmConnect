@@ -268,6 +268,11 @@ The existing Firebase phone admin can also use this dashboard.
 
 The overview counts registered accounts, active dealers, pending applications
 and all dealer and demo orders separately, including cancelled orders.
+**User management** lists ten accounts per page, highest account ID first.
+Search by profile name, district or state (stored English location names)
+and filter by Google or phone sign-in. The read-only directory shows the
+FarmConnect account ID, name, location and sign-in method, not contact
+details or Firebase identifiers.
 Dealer approval and product review moderation still require manual decisions.
 Google admin access does not bypass phone-only actions. Clear the UID and
 restart to revoke Google admin access, including for existing sessions.

@@ -85,6 +85,28 @@
   box-shadow: var(--shadow);
 }
 
+.admin-users {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-users li {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.admin-users li span:last-child { color: var(--green); }
+
+@media (max-width: 600px) {
+  .admin-users li { grid-template-columns: 1fr auto; }
+  .admin-users li span:first-of-type { grid-column: 1 / -1; grid-row: 2; }
+}
+
 .admin-count {
   font-size: 2rem;
   font-variant-numeric: tabular-nums;

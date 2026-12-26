@@ -667,6 +667,12 @@ test('Google admin can open the overview and review queues from their profile', 
     if (url === '/api/session') return json({ user: { id: 9, phone: null, name: 'Reviewer', admin: true }, mode: 'firebase' });
     if (url === '/api/areas') return json(areas);
     if (url === '/api/admin/overview') return json({ accounts: 27, pendingDealers: 0, activeDealers: 2, dealerOrders: 4, demoOrders: 18 });
+    if (url.startsWith('/api/admin/users?')) {
+      const params = new URLSearchParams(url.split('?')[1]);
+      if (params.get('page') === '2') return json({ users: [{ id: 1, provider: 'phone', name: 'Older farmer' }], hasMore: false });
+      if (params.get('provider') === 'phone') return json({ users: [], hasMore: false });
+      return json({ users: [{ id: 11, provider: 'google', name: 'Test farmer' }], hasMore: true });
+    }
     if (url === '/api/dealer/moderation' || url === '/api/dealer/reviews') return json([]);
     throw new Error(url);
   });
@@ -675,6 +681,14 @@ test('Google admin can open the overview and review queues from their profile', 
   expect(await screen.findByText('27')).toBeInTheDocument();
   expect(await screen.findByText('No applications')).toBeInTheDocument();
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/dealer/moderation')).toBe(true);
+  expect(await screen.findByText(/#11 · Test farmer/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(await screen.findByText(/Older farmer/)).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Sign-in method' }), { target: { value: 'phone' } });
+  expect(await screen.findByText('No matching accounts')).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('searchbox', { name: /Search by name/ }), { target: { value: 'A & B' } });
+  await screen.findByText('No matching accounts');
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/admin/users?q=A+%26+B&provider=phone&page=1')).toBe(true);
 });
 
 test('approving a dealer requires all three manual checks', async () => {

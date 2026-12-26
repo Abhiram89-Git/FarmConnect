@@ -64,10 +64,37 @@ async function findPlaces(location, count) {
   return places.results || []
 }
 
-async function towns(req, res) {
+const weatherFailures = [429, 502, 504]
+const halfHour = 30 * 60 * 1000
+const sixHours = 12 * halfHour
+
+function weatherCache(freshFor, allowStale = false) {
+  const saved = new Map()
+  const pending = new Map()
+  return async (key, load) => {
+    const previous = saved.get(key)
+    if (previous && Date.now() - previous.at < freshFor) return previous.data
+    if (pending.has(key)) return pending.get(key)
+    const task = load().then(data => {
+      saved.delete(key)
+      if (saved.size >= 256) saved.delete(saved.keys().next().value)
+      saved.set(key, { data, at: Date.now() })
+      return data
+    }).catch(error => {
+      if (allowStale && previous && weatherFailures.includes(error.status) && Date.now() - previous.at < sixHours) {
+        return { ...previous.data, stale: true, cachedAt: previous.at }
+      }
+      throw error
+    }).finally(() => pending.delete(key))
+    pending.set(key, task)
+    return task
+  }
+}
+
+async function towns(req, res, placesFor) {
   const query = text(req.query.q)
   if (query.length < 2) fail(400, 'Enter at least two characters.')
-  const places = await findPlaces(query, 6)
+  const places = await placesFor(query, 6)
   res.json(places.filter(p => typeof p?.name === 'string' && Number.isFinite(p.latitude) && Number.isFinite(p.longitude))
     .map(({ name, admin1, admin2, latitude, longitude }) => ({
       label: name, detail: [...new Set([admin2, admin1].filter(part => part && part !== name))].join(', '),
@@ -75,16 +102,17 @@ async function towns(req, res) {
     })))
 }
 
-async function weather(req, res) {
+async function weather(req, res, placesFor, forecasts) {
   let { location, latitude, longitude } = req.query
   if (location !== undefined) {
     const state = req.query.state ? text(req.query.state).toLowerCase() : ''
-    const places = await findPlaces(location, state ? 20 : 1)
+    const places = await placesFor(location, state ? 20 : 1)
     const place = places.find(item => !state || item.admin1?.toLowerCase() === state)
     if (!place) fail(404, 'Location not found. Try a nearby town.')
     latitude = place.latitude
     longitude = place.longitude
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !place.name) {
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !place.name ||
+        Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
       fail(502, 'Location search unavailable.')
     }
     location = [place.name, place.admin1].filter(Boolean).join(', ')
@@ -94,6 +122,20 @@ async function weather(req, res) {
     location = `${latitude.toFixed(2)}, ${longitude.toFixed(2)}`
   }
 
+  const report = await forecasts(`${latitude.toFixed(2)},${longitude.toFixed(2)}`, async () => {
+    try {
+      return await openMeteoForecast(latitude, longitude)
+    } catch (error) {
+      const key = process.env.WEATHERAPI_KEY?.trim()
+      if (!key || !weatherFailures.includes(error.status)) throw error
+      console.warn('Open-Meteo forecast unavailable; trying WeatherAPI.', error.status)
+      return backupForecast(latitude, longitude, key)
+    }
+  })
+  res.json({ ...report, location })
+}
+
+async function openMeteoForecast(latitude, longitude) {
   const query = new URLSearchParams({
     latitude, longitude, timezone: 'auto', forecast_days: '7',
     current: 'temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation',
@@ -111,11 +153,35 @@ async function weather(req, res) {
     wind: Number.isFinite(daily.wind_speed_10m_max?.[index]) ? daily.wind_speed_10m_max[index] : undefined
   })).filter(day => typeof day.date === 'string' && [day.low, day.high, day.rain].every(Number.isFinite) &&
     day.rain >= 0 && day.rain <= 100)
-  res.json({
-    location, time: current.time, temperature: current.temperature_2m,
+  if (!forecast.length) fail(502, 'Incomplete weather data.')
+  return {
+    source: 'Open-Meteo', time: current.time, temperature: current.temperature_2m,
     humidity: current.relative_humidity_2m, wind: current.wind_speed_10m,
     precipitation: current.precipitation, forecast
+  }
+}
+
+async function backupForecast(latitude, longitude, key) {
+  const query = new URLSearchParams({
+    key, q: `${latitude.toFixed(1)},${longitude.toFixed(1)}`, days: '3', aqi: 'no', alerts: 'no'
   })
+  const data = await request(`https://api.weatherapi.com/v1/forecast.json?${query}`)
+  const current = data?.current
+  const days = data?.forecast?.forecastday
+  if (typeof current?.last_updated !== 'string' || !current.last_updated ||
+      ![current.temp_c, current.humidity, current.wind_kph, current.precip_mm].every(Number.isFinite) ||
+      !Array.isArray(days)) fail(502, 'Incomplete weather data.')
+  const forecast = days.filter(item => typeof item?.date === 'string' && item.day &&
+    [item.day.mintemp_c, item.day.maxtemp_c, item.day.daily_chance_of_rain, item.day.maxwind_kph].every(Number.isFinite) &&
+    item.day.daily_chance_of_rain >= 0 && item.day.daily_chance_of_rain <= 100)
+    .map(({ date, day }) => ({
+      date, low: day.mintemp_c, high: day.maxtemp_c, rain: day.daily_chance_of_rain, wind: day.maxwind_kph
+    }))
+  if (!forecast.length) fail(502, 'Incomplete weather data.')
+  return {
+    source: 'WeatherAPI.com', time: current.last_updated.replace(' ', 'T'), temperature: current.temp_c,
+    humidity: current.humidity, wind: current.wind_kph, precipitation: current.precip_mm, forecast
+  }
 }
 
 function reportDate(value) {
@@ -334,8 +400,11 @@ You have no live data or account access. Never invent prices, forecasts, scheme 
 }
 
 module.exports = function registerServices(app, requireUser) {
-  app.get('/api/weather', weather)
-  app.get('/api/weather/towns', towns)
+  const places = weatherCache(sixHours)
+  const forecasts = weatherCache(halfHour, true)
+  const placesFor = (name, count) => places(`${count}:${text(name).toLowerCase()}`, () => findPlaces(name, count))
+  app.get('/api/weather', (req, res) => weather(req, res, placesFor, forecasts))
+  app.get('/api/weather/towns', (req, res) => towns(req, res, placesFor))
   registerReports(app)
   app.post('/api/chat', requireUser, rateLimit({
     windowMs: 60000, limit: 10, keyGenerator: req => String(req.user.id),

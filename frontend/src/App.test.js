@@ -217,6 +217,27 @@ test('weather warnings use local dates and thresholds, and one bell reminder fol
   expect(await screen.findByText('No notifications yet.')).toBeVisible();
 });
 
+test('saved backup weather shows the source and timestamp without fresh farm advice', async () => {
+  window.history.replaceState({}, '', '/');
+  const cachedAt = Date.now() - 3600000;
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/weather?location=Pune&state=') return json({
+      location: 'Pune', source: 'WeatherAPI.com', stale: true, cachedAt,
+      temperature: 40, humidity: 70, wind: 25, precipitation: 0, time: '2026-01-02T12:00',
+      forecast: [{ date: '2026-01-02', low: 22, high: 40, rain: 90 }]
+    });
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.change(screen.getByLabelText('Town in India'), { target: { value: 'Pune' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+  expect(await screen.findByText(/Saved forecast from/)).toHaveTextContent(new Date(cachedAt).toLocaleString('en'));
+  expect(screen.getByRole('link', { name: 'WeatherAPI.com' })).toBeInTheDocument();
+  expect(screen.queryByText('Farm reminders')).not.toBeInTheDocument();
+});
+
 test('a new town can be checked while the previous forecast is loading', async () => {
   window.history.replaceState({}, '', '/');
   global.fetch.mockImplementation(async url => {

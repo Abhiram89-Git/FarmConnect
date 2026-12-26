@@ -71,7 +71,8 @@ can sign in to test accounts. Local mode refuses production startup.
    security > Location**. If the integrated browser cannot provide a position,
    open the site in Edge or Chrome and allow location, or enter a nearby town.
    **Farm reminders** use Open-Meteo observations and up to seven days
-   of forecasts. These are planning prompts, not official weather warnings.
+   of forecasts, or up to three days from WeatherAPI.com when enabled.
+   These are planning prompts, not official weather warnings.
    Heat starts at 35°C, wind at 20 km/h, likely rain at a 60% daily
    maximum probability, and high humidity above 85%. Warm days (30°C or
    higher) with at most 20% rain chance prompt a root-zone moisture check,
@@ -137,6 +138,20 @@ service-account credentials or secrets in React environment variables.
 - Weather: Open-Meteo geocoding and forecasts need no key for supported
   non-commercial use. Type an Indian town or explicitly allow location access.
   Review [commercial terms](https://open-meteo.com/en/pricing) before launch.
+  The backend shares concurrent lookups and reuses forecasts for 30 minutes
+  by coordinates rounded to two decimals. Town searches are reused for six
+  hours. Both caches hold up to 256 entries each per process and reset on
+  restart. During provider failures, a saved forecast less than six hours
+  old can be displayed with its save time but without new farm reminders.
+  If town search is unavailable and not cached, try **Use my location**.
+- Optional backup forecast: sign up for a [WeatherAPI.com free key](https://www.weatherapi.com/signup)
+  and check [plan limits](https://www.weatherapi.com/pricing). Add `WEATHERAPI_KEY`
+  only to the Render backend under **Environment > Edit > Add variable** and
+  select **Save and deploy**. For local use set it in `backend/.env` and restart.
+  Never put this key in Vercel, React or Git. When Open-Meteo forecasts are
+  rate-limited, unavailable or incomplete, the backend sends only coordinates
+  rounded to one decimal place as the location to WeatherAPI.com. Town lookup
+  still uses Open-Meteo. Leave the key unset to disable the second provider.
 - Mandi prices (Buy/Sell Crops only; not loaded on Home): set
   `DATA_GOV_IN_API_KEY` in `backend/.env`, restart the backend, then use
   **Refresh prices**. This connects directly to the daily government mandi feed.

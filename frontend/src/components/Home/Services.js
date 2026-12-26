@@ -56,10 +56,10 @@ export function Weather() {
   const { t, lang, area, user, setWeatherNotice } = useFarm()
   const { data, run, ...status } = useRequest()
   const advice = weatherAdvice(t)
-  const alerts = data ? currentAlerts(data) : []
+  const alerts = data && !data.stale ? currentAlerts(data) : []
   useEffect(() => {
-    if (!user || !data) {
-      if (status.error) setWeatherNotice(null)
+    if (!user || !data || data.stale) {
+      if (status.error || data?.stale) setWeatherNotice(null)
       return
     }
     const important = currentAlerts(data).filter(key => ['wind', 'heat', 'rain'].includes(key))
@@ -113,7 +113,9 @@ export function Weather() {
   return <section className="weather-card">
     <div className="weather-header">
       <h2><CloudSun aria-hidden="true" /> {t('Local weather', 'உள்ளூர் வானிலை', 'స్థానిక వాతావరణం', 'स्थानीय मौसम')}</h2>
-      <small>Open-Meteo</small>
+      <small>{data?.source === 'WeatherAPI.com'
+        ? <a href="https://www.weatherapi.com/" target="_blank" rel="noreferrer">WeatherAPI.com</a>
+        : 'Open-Meteo'}</small>
     </div>
     <div className="weather-controls">
       <form className="farm-row" onSubmit={submit}>
@@ -129,10 +131,13 @@ export function Weather() {
     </div>
     {showHint && <p role="alert">{t('Type at least 2 letters of your town, for example Khammam.', 'உங்கள் ஊரின் பெயரில் குறைந்தது 2 எழுத்துகளை உள்ளிடவும்.', 'మీ ఊరి పేరులో కనీసం 2 అక్షరాలు నమోదు చేయండి.', 'अपने शहर के नाम के कम से कम 2 अक्षर लिखें।')}</p>}
     {towns.error && <p role="status">{t('Suggestions unavailable. Enter a town and press Check.', 'நகரத்தை உள்ளிட்டு பார்க்கவும்.', 'పట్టణం నమోదు చేసి చూడండి.', 'शहर दर्ज करके देखें।')}</p>}
-    {!showHint && !editing && (status.error?.message.startsWith('Provider unavailable') || status.error?.message.startsWith('Provider timed out')
+    {!showHint && !editing && (status.error?.message.includes('limit reached')
+      ? <p role="alert">{t('The weather service is busy. No recent forecast is saved for this location. Try again later.', 'வானிலை சேவை இப்போது கிடைக்கவில்லை. இந்த இடத்திற்கு சமீபத்திய முன்னறிவிப்பு சேமிக்கப்படவில்லை. பிறகு முயலவும்.', 'వాతావరణ సేవ ప్రస్తుతం అందుబాటులో లేదు. ఈ ప్రాంతానికి తాజా అంచనా నిల్వలో లేదు. తర్వాత ప్రయత్నించండి.', 'मौसम सेवा अभी व्यस्त है। इस स्थान का हाल का पूर्वानुमान सहेजा नहीं गया है। बाद में कोशिश करें।')}</p>
+      : status.error?.message.startsWith('Provider unavailable') || status.error?.message.startsWith('Provider timed out')
       ? <p role="alert">{t('Cannot reach the weather service. Check the network connection and try again.', 'வானிலை சேவையை அணுக முடியவில்லை. இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயலவும்.', 'వాతావరణ సేవ అందుబాటులో లేదు. నెట్‌వర్క్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.', 'मौसम सेवा से संपर्क नहीं हुआ। नेटवर्क जाँचकर फिर कोशिश करें।')}</p>
       : <Feedback {...status} />)}
     {data && <div aria-live="polite" className="weather-report">
+      {data.stale && <p role="status">{t('Live weather unavailable. Saved forecast from', 'நேரடி வானிலை கிடைக்கவில்லை. சேமித்த முன்னறிவிப்பு நேரம்', 'ప్రస్తుత వాతావరణ సమాచారం అందుబాటులో లేదు. అంచనా సేవ్ చేసిన సమయం', 'ताज़ा मौसम उपलब्ध नहीं है। पूर्वानुमान सहेजने का समय')}: {new Date(data.cachedAt).toLocaleString(lang)}</p>}
       <div className="weather-current">
         <h3>{locationLabel(data.location, t)} · {data.temperature}°C</h3>
         <small>{data.time.replace('T', ' ')} · {t('Local time', 'உள்ளூர் நேரம்', 'స్థానిక సమయం', 'स्थानीय समय')}</small>
@@ -153,7 +158,7 @@ export function Weather() {
           <span>{date.format(new Date(`${day.date}T12:00`))}</span>
           <span>{day.low}–{day.high}°C · {day.rain}%</span>
           {Number.isFinite(day.wind) && <small>{t('Max wind','அதிகபட்ச காற்று','గరిష్ఠ గాలి','अधिकतम हवा')}: {day.wind} km/h</small>}
-          {farmAlerts(day).map(key => <small key={key}>{advice[key]}</small>)}
+          {!data.stale && farmAlerts(day).map(key => <small key={key}>{advice[key]}</small>)}
         </div>)}</div>
       </details>}
     </div>}

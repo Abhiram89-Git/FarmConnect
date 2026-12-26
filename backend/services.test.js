@@ -28,7 +28,7 @@ after(() => {
 beforeEach(t => {
   app.locals.db.exec('DELETE FROM mandi_snapshots')
   const env = process.env
-  process.env = { ...env, DATA_GOV_IN_API_KEY: '', OPENAI_API_KEY: '', OPENAI_MODEL: '', GEMINI_API_KEY: '', GEMINI_MODEL: '' }
+  process.env = { ...env, WEATHERAPI_KEY: '', DATA_GOV_IN_API_KEY: '', OPENAI_API_KEY: '', OPENAI_MODEL: '', GEMINI_API_KEY: '', GEMINI_MODEL: '' }
   t.after(() => { process.env = env })
   provider = t.mock.method(global, 'fetch', () => { throw new Error('Unexpected outbound call') })
 })
@@ -85,10 +85,58 @@ test('weather retries temporary geocoding and forecast failures once', async () 
 
 test('weather retries timeouts but stops after the second failure', async () => {
   provider.mock.mockImplementation(() => { throw new DOMException('Timed out', 'TimeoutError') })
-  const response = await get('/weather?latitude=17.25&longitude=80.15')
+  const response = await get('/weather?latitude=17.26&longitude=80.15')
   assert.equal(response.status, 504)
   assert.match((await response.json()).error, /Provider timed out/)
   assert.equal(provider.mock.callCount(), 2)
+})
+
+test('weather shares requests, refreshes at 30 minutes and stops serving stale data at six hours', async t => {
+  const start = Date.now()
+  let now = start
+  t.mock.method(Date, 'now', () => now)
+  const path = '/weather?location=Salem'
+  provider.mock.mockImplementation(async url => {
+    if (url.includes('geocoding-api')) return Response.json({ results: [{ name: 'Salem', latitude: 11.65, longitude: 78.16 }] })
+    if (now !== start) return new Response(null, { status: 429 })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    return Response.json(forecast)
+  })
+  const results = await Promise.all([get(path), get(path)])
+  assert.deepEqual(results.map(r => r.status), [200, 200])
+  now += 30 * 60000 - 1
+  const cached = await (await get('/weather?latitude=11.65&longitude=78.16')).json()
+  assert.equal(cached.location, '11.65, 78.16')
+  assert.equal(cached.temperature, 21)
+  assert.equal(provider.mock.callCount(), 2)
+  now++
+  const stale = await (await get(path)).json()
+  assert.equal(stale.stale, true)
+  assert.equal(stale.cachedAt, start)
+  assert.equal(provider.mock.callCount(), 3)
+  assert.equal((await get('/weather?latitude=12&longitude=78')).status, 429)
+  now = start + 6 * 3600000
+  assert.equal((await get(path)).status, 429)
+})
+
+test('weather uses approximate coordinates for the optional backup and validates its forecast', async () => {
+  process.env.WEATHERAPI_KEY = 'fictional'
+  provider.mock.mockImplementation(url => {
+    if (url.includes('open-meteo.com')) return new Response(null, { status: 429 })
+    if (new URL(url).searchParams.get('q') !== '17.3,80.2') return Response.json({})
+    return Response.json({
+      current: { last_updated: '2026-01-02 12:00', temp_c: 21, humidity: 60, wind_kph: 4, precip_mm: 0 },
+      forecast: { forecastday: [{ date: '2026-01-02', day: {
+        mintemp_c: 12, maxtemp_c: 24, daily_chance_of_rain: 0, maxwind_kph: 26
+      } }] }
+    })
+  })
+  const result = await (await get('/weather?latitude=17.2845&longitude=80.1791')).json()
+  assert.equal(result.source, 'WeatherAPI.com')
+  assert.equal(result.time, '2026-01-02T12:00')
+  assert.deepEqual(result.forecast, [{ date: '2026-01-02', low: 12, high: 24, rain: 0, wind: 26 }])
+  assert.equal(provider.mock.callCount(), 2)
+  assert.equal((await get('/weather?latitude=13&longitude=78')).status, 502)
 })
 
 test('town suggestions surface persistent outages and never retry rate limits', async () => {

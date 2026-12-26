@@ -147,9 +147,12 @@ module.exports = function registerDealers(app, db, requireUser, checkoutEnabled 
     res.set('Cache-Control', 'no-store').json({ users: rows.slice(0, size), hasMore: rows.length > size });
   });
   app.get('/api/dealer/reviews', requireUser, requireAdmin, async (req, res) => {
+    const { status } = req.query;
+    if (status !== undefined && !['pending', 'approved', 'rejected'].includes(status)) fail(400, 'Invalid dealer status.');
     const rows = await db.prepare(`SELECT d.*,u.name,u.phone FROM dealers d JOIN users u ON u.id=d."userId"
-      WHERE d."userId"<>? AND d.status<>'rejected' ORDER BY d.status DESC,d.id`).all(req.user.id);
-    res.json(rows.map(dealerDetails));
+      WHERE d."userId"<>? AND ${status ? 'd.status=?' : "d.status<>'rejected'"}
+      ORDER BY d.status DESC,d.id`).all(req.user.id, ...(status ? [status] : []));
+    res.set('Cache-Control', 'no-store').json(rows.map(dealerDetails));
   });
   app.patch('/api/dealer/reviews/:id', requireUser, requireAdmin, async (req, res) => {
     const { status, revision, checks } = req.body;

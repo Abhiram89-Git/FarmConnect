@@ -691,6 +691,32 @@ test('Google admin can open the overview and review queues from their profile', 
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/admin/users?q=A+%26+B&provider=phone&page=1')).toBe(true);
 });
 
+test('dealer management searches the selected status and keeps rejected applications read-only', async () => {
+  window.history.replaceState({}, '', '/dealer');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: { id: 9 }, mode: 'firebase' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/dealer') return json({ admin: true });
+    if (url === '/api/dealer/moderation' || url === '/api/dealer/reviews') return json([]);
+    if (url === '/api/dealer/reviews?status=rejected') return json([
+      { id: 4, shop: 'Green Field', name: 'Test owner', licence: 'ABC123', status: 'rejected', pins: ['507001'] },
+      { id: 5, shop: 'Other shop', status: 'rejected', pins: ['600001'] }
+    ]);
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Dealer status' }), { target: { value: 'rejected' } });
+  expect(await screen.findByText(/Other shop/)).toBeInTheDocument();
+  const search = screen.getByRole('searchbox', { name: /Search shop/ });
+  for (const value of ['green', 'OWNER', 'abc123', '507001']) {
+    fireEvent.change(search, { target: { value } });
+    expect(screen.getByText(/Green Field/)).toBeInTheDocument();
+    expect(screen.queryByText(/Other shop/)).not.toBeInTheDocument();
+  }
+  expect(screen.queryByRole('button', { name: /Reject or revoke/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /I verified the licence/ })).not.toBeInTheDocument();
+});
+
 test('approving a dealer requires all three manual checks', async () => {
   window.history.replaceState({}, '', '/dealer');
   const decisions = [];

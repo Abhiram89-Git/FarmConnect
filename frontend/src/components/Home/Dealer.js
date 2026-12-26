@@ -299,7 +299,17 @@ export function AdminDashboard() {
 
 function Reviews({ revision, refresh }) {
   const { t } = useFarm()
-  const reviews = useResults('/dealer/reviews', revision)
+  const [filter, setFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const statuses = {
+    pending: t('Pending','நிலுவையில்','పెండింగ్','लंबित'),
+    approved: t('Approved','அங்கீகரிக்கப்பட்டது','ఆమోదించబడింది','स्वीकृत'),
+    rejected: t('Rejected or revoked','நிராகரிக்கப்பட்டது அல்லது ரத்து செய்யப்பட்டது','తిరస్కరించబడింది లేదా రద్దు చేయబడింది','अस्वीकृत या रद्द')
+  }
+  const reviews = useResults(filter ? `/dealer/reviews?status=${filter}` : '/dealer/reviews', revision)
+  const query = search.trim().toLowerCase()
+  const matches = reviews.rows?.filter(row => !query || [row.shop, row.name, row.licence, ...row.pins]
+    .some(value => value?.toLowerCase().includes(query)))
   const { run, error, busy } = useAction()
   function decide(row, status, checks) {
     run(async () => {
@@ -308,15 +318,26 @@ function Reviews({ revision, refresh }) {
     })
   }
   return <>
-    <h2>{t('Dealer review','கடை சரிபார்ப்பு','డీలర్ పరిశీలన','विक्रेता समीक्षा')}</h2>
+    <h2>{t('Dealer management','விற்பனையாளர் நிர்வாகம்','డీలర్ నిర్వహణ','विक्रेता प्रबंधन')}</h2>
+    <div className="trade-fields">
+      <label>{t('Search shop, owner, licence or PIN','கடை, உரிமையாளர், உரிமம் அல்லது அஞ்சல் குறியீடு','దుకాణం, యజమాని, లైసెన్స్ లేదా పిన్‌తో వెతకండి','दुकान, मालिक, लाइसेंस या पिन खोजें')}
+        <input type="search" value={search} onChange={event => setSearch(event.target.value)} />
+      </label>
+      <label>{t('Dealer status','விற்பனையாளர் நிலை','డీలర్ స్థితి','विक्रेता की स्थिति')}
+        <select value={filter} onChange={event => setFilter(event.target.value)}>
+          <option value="">{t('Pending and approved','நிலுவை மற்றும் அங்கீகரிக்கப்பட்டவை','పెండింగ్ మరియు ఆమోదించినవి','लंबित और स्वीकृत')}</option>
+          {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+    </div>
     <Failure error={error} />
-    <Results result={reviews}>{rows => rows.length ? rows.map(row => <article className="trade-panel trade-stack" key={row.id}>
-      <strong>{row.shop} · {category(row.kind, t)} · {row.status}</strong>
+    <Results result={reviews}>{() => matches.length ? matches.map(row => <article className="trade-panel trade-stack" key={`${row.id}:${row.revision}`}>
+      <strong>{row.shop} · {category(row.kind, t)} · {statuses[row.status]}</strong>
       <div>{row.name} · {row.phone} · {row.address}</div>
       <div>{row.licence} · {row.authority} · {row.expiry}</div>
       <LicenceNotice dealer={row} />
       <div>{row.pins.join(', ')}</div>
-      <div className="trade-row">
+      {row.status !== 'rejected' && <div className="trade-row">
         {row.status === 'pending' && !row.expired && <form className="trade-stack" onSubmit={event => {
           event.preventDefault()
           if (!event.currentTarget.reportValidity()) return
@@ -337,7 +358,7 @@ function Reviews({ revision, refresh }) {
           </button>
         </form>}
         <button className="trade-button" disabled={busy} onClick={() => decide(row, 'rejected')}>{t('Reject or revoke','நிராகரி அல்லது ரத்து செய்','తిరస్కరించు లేదా రద్దు చేయి','अस्वीकार या रद्द करें')}</button>
-      </div>
+      </div>}
     </article>) : <p>{t('No applications','விண்ணப்பங்கள் இல்லை','దరఖాస్తులు లేవు','कोई आवेदन नहीं')}</p>}</Results>
   </>
 }

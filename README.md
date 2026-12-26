@@ -273,6 +273,10 @@ Search by profile name, district or state (stored English location names)
 and filter by Google or phone sign-in. The read-only directory shows the
 FarmConnect account ID, name, location and sign-in method, not contact
 details or Firebase identifiers.
+**Dealer management** defaults to pending and approved applications. Filter by
+status and search within that list by shop, owner, licence number or delivery
+PIN. Rejected and revoked applications share one read-only status. Reapplying
+replaces the previous application; this is not a historical audit log.
 Dealer approval and product review moderation still require manual decisions.
 Google admin access does not bypass phone-only actions. Clear the UID and
 restart to revoke Google admin access, including for existing sessions.

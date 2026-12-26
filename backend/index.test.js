@@ -235,6 +235,8 @@ async function approvedShop(t, checkout = false, postgresPool) {
   await admin(path, 'PATCH', { ...approval, checks: { identity: true } }, 400);
   await owner(path, 'PATCH', approval, 403);
   await admin(path, 'PATCH', approval);
+  assert.deepEqual((await admin('/dealer/reviews?status=approved')).map(row => row.id), [review.id]);
+  assert.deepEqual(await admin('/dealer/reviews?status=pending'), []);
   return { admin, owner, buyer, guest, path, approval, review, db };
 }
 
@@ -305,10 +307,17 @@ test('manual licence review gates PIN-specific inventory and signed-in contact',
   await buyer(contact, 'GET', undefined, 404);
   await owner(`/dealer/stock/${id}`, 'PATCH', stock);
   await admin(path, 'PATCH', { status: 'rejected', revision: review.revision + 1 });
+  await owner('/dealer/reviews?status=rejected', 'GET', undefined, 403);
+  await admin('/dealer/reviews?status=unknown', 'GET', undefined, 400);
+  assert.deepEqual(await admin('/dealer/reviews'), []);
+  const [revoked] = await admin('/dealer/reviews?status=rejected');
+  assert.equal(revoked.id, review.id);
+  await admin(path, 'PATCH', { status: 'rejected', revision: revoked.revision }, 409);
   assert.deepEqual(await guest('/dealer-products?pin=507001'), []);
   await owner('/dealer', 'POST', application, 409);
   assert.equal((await owner('/dealer')).stock[0].id, id);
   await owner('/dealer', 'POST', { ...application, confirmClearStock: true }, 201);
+  assert.deepEqual(await admin('/dealer/reviews?status=rejected'), []);
   assert.deepEqual((await owner('/dealer')).stock, []);
 });
 

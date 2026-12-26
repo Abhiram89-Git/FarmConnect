@@ -3,8 +3,8 @@ import { BrowserRouter, Navigate, NavLink, Routes, Route, useLocation } from 're
 import { CircleUserRound, House, Leaf, MapPin, ShoppingCart, Store, Tractor } from 'lucide-react'
 import Account from './Account'
 import { NotificationBell, Notifications, useNotifications } from './Notifications'
-import Dealer, { DealerProfile } from './components/Home/Dealer'
-import { FarmProvider, languages, useFarm } from './Farm'
+import Dealer, { AdminDashboard, DealerProfile } from './components/Home/Dealer'
+import { adminTitle, FarmProvider, languages, useFarm } from './Farm'
 import { placeName } from './placeNames'
 import Home from './components/Home'
 import Plants from './components/Plants'
@@ -51,7 +51,8 @@ function AppLayout() {
   const accountLabel = user ? t('Profile','சுயவிவரம்','ప్రొఫైల్','प्रोफ़ाइल') : t('Sign in','உள்நுழை','లాగిన్','लॉग इन')
   const cartLabel = t('Cart','கூடை','కార్ట్','कार्ट')
   const secondary = { '/notifications': notifications, '/cart': cartLabel, '/orders': t('Orders','ஆர்டர்கள்','ఆర్డర్లు','ऑर्डर'), '/dealer': t('Dealer dashboard','விற்பனையாளர் பகுதி','డీలర్ విభాగం','विक्रेता पैनल') }
-  const title = pathname.startsWith('/dealers/') ? t('Dealer profile','கடை விவரங்கள்','డీలర్ వివరాలు','विक्रेता परिचय')
+  const title = pathname === '/admin' ? adminTitle(t)
+    : pathname.startsWith('/dealers/') ? t('Dealer profile','கடை விவரங்கள்','డీలర్ వివరాలు','विक्रेता परिचय')
     : pages.find(page => page.path === pathname)?.label || guides[pathname] || secondary[pathname] || accountLabel
 
   useEffect(() => {
@@ -112,7 +113,8 @@ function AppLayout() {
           <Route path="/notifications" element={user ? <Notifications key={user.id} feed={feed} title={notifications} /> : <Account />} />
           <Route path="/more" element={<Navigate to={`/${search}`} replace />} />
           <Route path="/account" element={<Account />} />
-          <Route path="/dealer" element={<Dealer key={user?.id} />} />
+          <Route path="/admin" element={<AdminDashboard key={user?.id} />} />
+          <Route path="/dealer" element={user?.admin && user.phone === null ? <Navigate to="/admin" replace /> : <Dealer key={user?.id} />} />
           <Route path="/dealers/:id" element={<DealerProfile />} />
           <Route path="/plants" element={<Plants />} />
           <Route path="/marketplace" element={<MarketPlace />} />

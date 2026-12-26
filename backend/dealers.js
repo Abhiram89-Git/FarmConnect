@@ -29,8 +29,8 @@ function validateStock({ price, quantity }) {
   }
 }
 
-module.exports = function registerDealers(app, db, requireUser, adminPhone = '', checkoutEnabled = false) {
-  if (adminPhone && !/^\+91[6-9]\d{9}$/.test(adminPhone)) throw new Error('Invalid DEALER_ADMIN_PHONE. Use +91 and ten digits.');
+module.exports = function registerDealers(app, db, requireUser, checkoutEnabled = false) {
+  const { reviewEnabled } = app.locals;
   if (!db.postgres) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS dealers (
@@ -66,7 +66,7 @@ module.exports = function registerDealers(app, db, requireUser, adminPhone = '',
   }
   const byUser = 'SELECT * FROM dealers WHERE "userId"=?';
   const pinsTable = db.postgres ? 'json_array_elements_text(d.pins::json)' : 'json_each(d.pins)';
-  const isAdmin = user => Boolean(adminPhone) && user.phone === adminPhone;
+  const isAdmin = user => user.admin === true;
   const active = dealer => dealer?.status === 'approved' && dealer.expiry >= today();
   const ratings = `(SELECT ROUND(AVG(rating),1) FROM product_reviews WHERE "productId"=s.id AND status='approved') AS rating,
     (SELECT COUNT(*) FROM product_reviews WHERE "productId"=s.id AND status='approved') AS "reviewCount"`;
@@ -81,7 +81,7 @@ module.exports = function registerDealers(app, db, requireUser, adminPhone = '',
       FROM dealer_stock s WHERE "dealerId"=? ORDER BY id DESC`).all(dealer.id)).map(withCrops) : [];
     res.json({
       dealer: dealer ? { ...dealerDetails(dealer), active: active(dealer) } : null,
-      stock, orders: dealer ? await sellerOrders(dealer.id) : [], admin: isAdmin(req.user), reviewEnabled: Boolean(adminPhone)
+      stock, orders: dealer ? await sellerOrders(dealer.id) : [], admin: isAdmin(req.user), reviewEnabled
     });
   });
 
@@ -117,6 +117,14 @@ module.exports = function registerDealers(app, db, requireUser, adminPhone = '',
     if (!isAdmin(req.user)) fail(403, 'Dealer review is not available for this account.');
     next();
   }
+  app.get('/api/admin/overview', requireUser, requireAdmin, async (req, res) => {
+    res.json(await db.prepare(`SELECT
+      (SELECT COUNT(*) FROM users) AS accounts,
+      (SELECT COUNT(*) FROM dealers WHERE status='approved' AND expiry>=?) AS "activeDealers",
+      (SELECT COUNT(*) FROM dealers WHERE status='pending') AS "pendingDealers",
+      (SELECT COUNT(*) FROM dealer_orders) AS "dealerOrders",
+      (SELECT COUNT(*) FROM demo_orders) AS "demoOrders"`).get(today()));
+  });
   app.get('/api/dealer/reviews', requireUser, requireAdmin, async (req, res) => {
     const rows = await db.prepare(`SELECT d.*,u.name,u.phone FROM dealers d JOIN users u ON u.id=d."userId"
       WHERE d."userId"<>? AND d.status<>'rejected' ORDER BY d.status DESC,d.id`).all(req.user.id);
@@ -236,7 +244,7 @@ module.exports = function registerDealers(app, db, requireUser, adminPhone = '',
     const mine = req.user && await db.prepare('SELECT rating,comment,status FROM product_reviews WHERE "productId"=? AND "userId"=?')
       .get(req.product.id, req.user.id);
     res.json({ reviews, mine: mine || null, canReview: Boolean(req.user && req.user.id !== req.product.userId && !isAdmin(req.user)),
-      reviewEnabled: Boolean(adminPhone) });
+      reviewEnabled });
   });
   app.put('/api/dealer-products/:id/reviews', requireUser, requirePin, async (req, res) => {
     const { rating, comment } = req.body;

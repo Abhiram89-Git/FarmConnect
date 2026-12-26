@@ -99,8 +99,7 @@ function createApp({ database, local = false, deliverCode, postgresPool } = {}) 
   registerMarket(app, db, requireUser);
   registerShop(app, db, requireUser);
   const firebase = !local && Boolean(process.env.FIREBASE_PROJECT_ID);
-  registerDealers(app, db, requireUser, firebase ? process.env.DEALER_ADMIN_PHONE : '',
-    firebase && process.env.DEALER_COD_ENABLED === 'true');
+  registerDealers(app, db, requireUser, firebase && process.env.DEALER_COD_ENABLED === 'true');
   registerNotifications(app, db, requireUser);
   registerServices(app, requireUser);
   app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint not found.' }));

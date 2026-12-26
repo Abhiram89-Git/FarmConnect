@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Check, ChevronRight, LogOut, MapPin, Package, Phone, ShoppingBag, Store, Tractor, UserRound } from 'lucide-react';
-import { api, useFarm } from './Farm';
+import { adminTitle, api, useFarm } from './Farm';
 import { actionError } from './actionErrors';
 import { LocationFields } from './components/MarketPlace';
 import { placeName } from './placeNames';
@@ -62,7 +62,8 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
       ['/fertilizers', ShoppingBag, t('Shop','கடை','షాప్','दुकान')]
     ] : []),
     ['/notifications', Bell, t('Notifications','அறிவிப்புகள்','నోటిఫికేషన్లు','सूचनाएँ')],
-    ['/dealer', Store, t('Dealer registration & dashboard','விற்பனையாளர் பதிவு மற்றும் நிர்வாகம்','డీలర్ నమోదు, నిర్వహణ','विक्रेता पंजीकरण और पैनल')],
+    user.admin ? ['/admin', Store, adminTitle(t)]
+      : ['/dealer', Store, t('Dealer registration & dashboard','விற்பனையாளர் பதிவு மற்றும் நிர்வாகம்','డీలర్ నమోదు, నిర్వహణ','विक्रेता पंजीकरण और पैनल')],
     ...(user.name && user.phone !== null ? [['/tools?sell=1', Tractor, user.operatorRegisteredAt
       ? t('Operator · Add another service','இயக்குநர் · மற்றொரு சேவை சேர்க்கவும்','ఆపరేటర్ · మరో సేవ జోడించండి','चालक · दूसरी सेवा जोड़ें')
       : t('Offer tractor or tool services','டிராக்டர் அல்லது கருவி சேவை வழங்கவும்','ట్రాక్టర్ లేదా పరికర సేవలు అందించండి','ट्रैक्टर या यंत्र सेवाएँ दें')]] : [])

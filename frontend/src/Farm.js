@@ -5,6 +5,8 @@ export const languages = { en: 'English', ta: 'தமிழ்', te: 'తెల�
 export const FarmContext = createContext(null);
 export const useFarm = () => useContext(FarmContext);
 
+export const adminTitle = t => t('Admin dashboard', 'நிர்வாகப் பலகம்', 'నిర్వాహక డ్యాష్‌బోర్డ్', 'प्रशासन पैनल');
+
 export function PhoneRequired() {
   const { t } = useFarm();
   return <small className="farm-warning">{t(

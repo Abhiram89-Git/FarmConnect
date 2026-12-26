@@ -65,11 +65,23 @@ function registerAccount(app, db, local, deliverCode = code => console.log(`Loca
   const mode = local ? 'local' : process.env.FIREBASE_PROJECT_ID ? 'firebase' : 'disabled';
   const googleEnabled = mode === 'firebase' && process.env.GOOGLE_SIGN_IN_ENABLED === 'true';
   app.locals.googleEnabled = googleEnabled;
+  const adminPhone = mode === 'firebase' && process.env.DEALER_ADMIN_PHONE;
+  if (adminPhone && !/^\+91[6-9]\d{9}$/.test(adminPhone)) throw new Error('Invalid DEALER_ADMIN_PHONE. Use +91 and ten digits.');
+  const adminUid = googleEnabled && process.env.DEALER_ADMIN_GOOGLE_UID;
+  if (adminUid && (adminUid.length > 128 || adminUid.trim() !== adminUid)) throw new Error('Invalid DEALER_ADMIN_GOOGLE_UID.');
+  const adminId = adminUid && digest(`${process.env.FIREBASE_PROJECT_ID}:${adminUid}`);
+  app.locals.reviewEnabled = Boolean(adminPhone || adminId);
+  const fields = adminId ? `${profileFields}, "googleId"` : profileFields;
+  function publicProfile({ googleId, ...profile }) {
+    if ((adminPhone && profile.phone === adminPhone) || (adminId && googleId === adminId)) profile.admin = true;
+    return profile;
+  }
   app.use('/api', async (req, res, next) => {
     if (req.cookies[cookie]) {
       req.sessionHash = digest(req.cookies[cookie]);
-      req.user = await db.prepare(`SELECT ${profileFields} FROM users u JOIN sessions s ON s."userId"=u.id
+      const account = await db.prepare(`SELECT ${fields} FROM users u JOIN sessions s ON s."userId"=u.id
         WHERE s.hash=? AND s.expires>?`).get(req.sessionHash, Date.now());
+      if (account) req.user = publicProfile(account);
     }
     next();
   });
@@ -82,12 +94,12 @@ function registerAccount(app, db, local, deliverCode = code => console.log(`Loca
     const token = randomBytes(32).toString('hex');
     const user = await transaction(db, 'login', async db => {
       await db.prepare(`INSERT INTO users(${column}) VALUES(?) ON CONFLICT(${column}) DO NOTHING`).run(identity);
-      const account = await db.prepare(`SELECT ${profileFields} FROM users WHERE ${column}=?`).get(identity);
+      const account = await db.prepare(`SELECT ${fields} FROM users WHERE ${column}=?`).get(identity);
       await db.prepare('DELETE FROM sessions WHERE expires<=? OR hash=?').run(Date.now(), req.sessionHash || '');
       await db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(token), account.id, Date.now() + lifetime);
       return account;
     });
-    res.cookie(cookie, token, { ...options, maxAge: lifetime }).json(user);
+    res.cookie(cookie, token, { ...options, maxAge: lifetime }).json(publicProfile(user));
   }
   app.get('/api/session', (req, res) => {
     const aiProvider = chatProvider();
@@ -140,9 +152,9 @@ function registerAccount(app, db, local, deliverCode = code => console.log(`Loca
   }
   app.put('/api/profile', requireUser, async (req, res) => {
     const { name, state, district } = req.body;
-    const profile = await db.prepare(`UPDATE users SET name=?, state=?, district=? WHERE id=? RETURNING ${profileFields}`)
+    const profile = await db.prepare(`UPDATE users SET name=?, state=?, district=? WHERE id=? RETURNING ${fields}`)
       .get(text(name, 'name'), text(state, 'state'), districtName(state.trim(), text(district, 'district')), req.user.id);
-    res.json(profile);
+    res.json(publicProfile(profile));
   });
   app.post('/api/logout', async (req, res) => {
     if (req.sessionHash) await db.prepare('DELETE FROM sessions WHERE hash=?').run(req.sessionHash);

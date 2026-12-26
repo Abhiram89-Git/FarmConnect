@@ -257,6 +257,21 @@ orders work without a phone. Publishing listings, booking equipment, dealer
 registration and real checkout require phone sign-in. Google accounts do
 not inherit phone-based administrator privileges.
 
+### Admin dashboard
+
+To designate one Google administrator, enable Google sign-in and copy the
+dedicated account's **User UID** from Firebase Authentication > Users in the
+same project. Set `DEALER_ADMIN_GOOGLE_UID` on the backend only (not an
+email, project ID or Google provider ID). Restart the backend and refresh
+the account page. Open **Profile > Admin dashboard** (`/admin`).
+The existing Firebase phone admin can also use this dashboard.
+
+The overview counts registered accounts, active dealers, pending applications
+and all dealer and demo orders separately, including cancelled orders.
+Dealer approval and product review moderation still require manual decisions.
+Google admin access does not bypass phone-only actions. Clear the UID and
+restart to revoke Google admin access, including for existing sessions.
+
 ### Dealer portal and PIN search
 
 Open **Fertilizers → Dealer portal** or `/dealer`. One account can apply
@@ -284,7 +299,8 @@ For real phone sign-in:
    hidden if any public Web setting is missing.
 3. Restart both dev servers with `npm.cmd run dev` in their respective
    directories, **not** `dev:local`. Verify `/api/session` reports `firebase`
-   before testing on an authorized domain. Leave `DEALER_ADMIN_PHONE` empty
+   before testing on an authorized domain. Leave both `DEALER_ADMIN_PHONE`
+   and `DEALER_ADMIN_GOOGLE_UID` empty
    to collect applications without enabling reviews.
 4. When ready, set `DEALER_ADMIN_PHONE` on the backend to a dedicated admin's
    verified Indian number (`+91` and ten digits), restart Express and sign

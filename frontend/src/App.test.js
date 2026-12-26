@@ -661,6 +661,22 @@ test('dealer registration sends affirmative contact consent and individual deliv
   expect(applications[0]).toMatchObject({ contactConsent: true, pins: ['507001', '507002'] });
 });
 
+test('Google admin can open the overview and review queues from their profile', async () => {
+  window.history.replaceState({}, '', '/account');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: { id: 9, phone: null, name: 'Reviewer', admin: true }, mode: 'firebase' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/admin/overview') return json({ accounts: 27, pendingDealers: 0, activeDealers: 2, dealerOrders: 4, demoOrders: 18 });
+    if (url === '/api/dealer/moderation' || url === '/api/dealer/reviews') return json([]);
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('link', { name: 'Admin dashboard' }));
+  expect(await screen.findByText('27')).toBeInTheDocument();
+  expect(await screen.findByText('No applications')).toBeInTheDocument();
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/dealer/moderation')).toBe(true);
+});
+
 test('approving a dealer requires all three manual checks', async () => {
   window.history.replaceState({}, '', '/dealer');
   const decisions = [];

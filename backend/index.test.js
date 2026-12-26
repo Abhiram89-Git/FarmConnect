@@ -161,6 +161,36 @@ test('Google sessions are separate from phone accounts and cannot exercise phone
   assert.deepEqual(await call('/favourites'), [1]);
 });
 
+test('only the configured Google UID can administer reviews and see platform counts', async t => {
+  const env = process.env;
+  process.env = { ...env, FIREBASE_PROJECT_ID: 'farm-test', GOOGLE_SIGN_IN_ENABLED: 'true',
+    DEALER_ADMIN_PHONE: '', DEALER_ADMIN_GOOGLE_UID: 'test-google' };
+  t.after(() => { process.env = env; });
+  const { client } = await start(t, ':memory:', false);
+  const admin = client();
+  const other = client();
+  t.mock.method(require('firebase-admin/auth').getAuth(), 'verifyIdToken', async uid => ({ ...googleClaims(), uid }));
+  await other('/admin/overview', 'GET', undefined, 401);
+  await other('/auth/firebase', 'POST', { token: 'another', admin: true });
+  assert.equal((await other('/dealer')).reviewEnabled, true);
+  await other('/admin/overview', 'GET', undefined, 403);
+  await other('/dealer/moderation', 'GET', undefined, 403);
+  const login = await admin('/auth/firebase', 'POST', { token: 'test-google' });
+  assert.equal(login.admin, true);
+  assert.equal(login.googleId, undefined);
+  const profile = await admin('/profile', 'PUT', { name: 'Reviewer', state: 'Tamil Nadu', district: 'Salem' });
+  assert.equal(profile.admin, true);
+  assert.equal(profile.googleId, undefined);
+  assert.deepEqual((await admin('/session')).user, profile);
+  assert.deepEqual(await admin('/admin/overview'), {
+    accounts: 2, activeDealers: 0, pendingDealers: 0, dealerOrders: 0, demoOrders: 0
+  });
+  assert.deepEqual(await admin('/dealer/reviews'), []);
+  assert.deepEqual(await admin('/dealer/moderation'), []);
+  await admin('/dealer', 'POST', {}, 403);
+  await admin('/dealer-orders', 'POST', {}, 403);
+});
+
 async function approvedShop(t, checkout = false, postgresPool) {
   const env = process.env;
   process.env = { ...env, FIREBASE_PROJECT_ID: 'farm-test', DEALER_ADMIN_PHONE: '+919000000000',
@@ -176,6 +206,7 @@ async function approvedShop(t, checkout = false, postgresPool) {
   await owner('/auth/firebase', 'POST', { token: '+919000000001' });
   await buyer('/auth/firebase', 'POST', { token: '+919000000002' });
   await owner('/dealer', 'POST', application, 201);
+  assert.equal((await admin('/admin/overview')).pendingDealers, 1);
   const [review] = await admin('/dealer/reviews');
   assert.equal(review.licence, application.licence);
   const path = `/dealer/reviews/${review.id}`;

@@ -85,6 +85,11 @@
   box-shadow: var(--shadow);
 }
 
+.admin-count {
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .trade-grid,
 .trade-fields {
   display: grid;

@@ -3,7 +3,7 @@ import { ShieldCheck } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Moderation, ProductReviews } from './ProductReviews'
 import { BuyNow, DealerOrders } from './DealerOrders'
-import { api, useFarm, PhoneRequired } from '../../Farm'
+import { adminTitle, api, useFarm, PhoneRequired } from '../../Farm'
 import compressPhoto from '../../compressPhoto'
 import { cropNames, CropPicker } from '../MarketPlace/CropPicker'
 import { Call, Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
@@ -263,15 +263,46 @@ function Inventory({ dealer, stock, refresh }) {
   </>
 }
 
-function Reviews() {
-  const { t } = useFarm()
+export function AdminDashboard() {
+  const { user, mode, t } = useFarm()
   const [revision, setRevision] = useState(0)
+  const refresh = () => setRevision(n => n + 1)
+  const overview = useResults(user?.admin ? '/admin/overview' : null, revision)
+  const metrics = [
+    ['accounts', t('Registered accounts','பதிவு செய்த கணக்குகள்','నమోదైన ఖాతాలు','पंजीकृत खाते')],
+    ['activeDealers', t('Active dealers','செயலில் உள்ள விற்பனையாளர்கள்','క్రియాశీల డీలర్లు','सक्रिय विक्रेता')],
+    ['pendingDealers', t('Pending applications','நிலுவையிலுள்ள விண்ணப்பங்கள்','పెండింగ్ దరఖాస్తులు','लंबित आवेदन')],
+    ['dealerOrders', t('Dealer orders','விற்பனையாளர் ஆர்டர்கள்','డీలర్ ఆర్డర్లు','विक्रेता ऑर्डर')],
+    ['demoOrders', t('Demo orders','மாதிரி ஆர்டர்கள்','డెమో ఆర్డర్లు','डेमो ऑर्डर')]
+  ]
+  return <div className="trade trade-stack">
+    <div className="trade-row">
+      <h1>{adminTitle(t)}</h1>
+      {user?.admin && <button className="trade-button" onClick={refresh}>{t('Refresh','புதுப்பி','తాజాగా చూపండి','रीफ़्रेश करें')}</button>}
+    </div>
+    {mode === 'loading' ? <span role="status">{t('Loading…','ஏற்றுகிறது…','లోడ్ అవుతోంది…','लोड हो रहा है…')}</span>
+      : !user ? <Link to="/account">{t('Sign in','உள்நுழைக','లాగిన్ అవ్వండి','लॉग इन करें')}</Link>
+      : !user.admin ? <p role="alert">{t('Admin access required.','நிர்வாகி அணுகல் தேவை.','నిర్వాహక అనుమతి అవసరం.','प्रशासक की अनुमति आवश्यक है।')}</p>
+      : <>
+        <Results result={overview}>{counts => <div className="trade-grid">
+          {metrics.map(([key, label]) => <div className="trade-panel trade-stack" key={key}>
+            <span>{label}</span><strong className="admin-count">{counts[key]}</strong>
+          </div>)}
+        </div>}</Results>
+        <Reviews revision={revision} refresh={refresh} />
+        <Moderation key={revision} />
+      </>}
+  </div>
+}
+
+function Reviews({ revision, refresh }) {
+  const { t } = useFarm()
   const reviews = useResults('/dealer/reviews', revision)
   const { run, error, busy } = useAction()
   function decide(row, status, checks) {
     run(async () => {
       await api(`/dealer/reviews/${row.id}`, { method: 'PATCH', body: { status, revision: row.revision, checks } })
-      setRevision(n => n + 1)
+      refresh()
     })
   }
   return <>
@@ -332,7 +363,7 @@ export default function Dealer() {
     {!user ? <Link to="/account?next=dealer">{t('Sign in to continue','தொடர உள்நுழைக','కొనసాగడానికి లాగిన్ చేయండి','आगे बढ़ने के लिए लॉग इन करें')}</Link>
       : user.phone === null ? <PhoneRequired /> : <Results result={result}>{({ dealer, stock, admin, reviewEnabled, orders = [] }) => <>
         <DealerOrders rows={orders} seller active={dealer?.active} refresh={refresh} />
-        {admin ? <><Reviews /><Moderation /></> : <>
+        {admin ? <><Reviews revision={revision} refresh={refresh} /><Moderation /></> : <>
         {!reviewEnabled && <p role="status">{t('Approvals are paused. Applications will stay pending.', 'அனுமதி நிறுத்தப்பட்டுள்ளது. விண்ணப்பம் காத்திருக்கும்.', 'ఆమోదాలు నిలిపివేశారు. దరఖాస్తు పెండింగ్‌లో ఉంటుంది.', 'स्वीकृति बंद है। आवेदन लंबित रहेंगे।')}</p>}
         {dealer && <h2>{dealer.shop} · {category(dealer.kind, t)} · {dealer.expiry}</h2>}
         {dealer && !dealer.expired && dealer.status !== 'rejected' && <LicenceNotice dealer={dealer} />}

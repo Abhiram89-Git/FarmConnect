@@ -501,8 +501,10 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   assert.ok((await buyer('/notifications'))[0].readAt);
   await owner('/profile', 'PUT', { ...profile, name: 'Operator', photo });
   const listing = await owner('/listings', 'POST', {
-    ...profile, title: 'Test tractor', kind: 'equipment', machine: 'tractor', unit: 'hour', price: 100, operatorConsent: true
+    ...profile, title: 'Test tractor', kind: 'equipment', machine: 'tractor', unit: 'hour', price: 100, operatorConsent: true, photo
   }, 201);
+  assert.equal(listing.hasPhoto, 1);
+  assert.ok((await guest(`/listings/${listing.id}/photo`)).length > 0);
   assert.deepEqual(await guest(`/listings/${listing.id}/owner-photo`), await owner('/profile/photo'));
   assert.equal((await guest('/suggestions?q=TRACTOR'))[0].title, listing.title);
   assert.equal((await guest('/listings?kind=equipment&district=salem'))[0].ownerName, 'Operator');
@@ -513,6 +515,7 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   assert.deepEqual(await guest('/suggestions?q=TRACTOR'), []);
   assert.deepEqual(await guest('/listings?kind=equipment'), []);
   await guest(`/listings/${listing.id}/owner-photo`, 'GET', undefined, 404);
+  await guest(`/listings/${listing.id}/photo`, 'GET', undefined, 404);
   await owner('/profile', 'PUT', { ...profile, photo: null }, 403);
   await buyer('/bookings', 'POST', { listingId: listing.id, startDate: '2099-01-02', hours: 1, location: 'Test' }, 404);
   await owner(`/bookings/${booking.id}`, 'PATCH', { status: 'approved' });
@@ -833,6 +836,27 @@ test('profile photos persist across edits and are public only through visible li
   await owner(`/listings/${id}`, 'DELETE');
   await guest(url, 'GET', undefined, 404);
   assert.deepEqual(await owner('/profile/photo'), saved);
+});
+
+test('equipment photos are separate from owner photos and disappear on deactivation', async t => {
+  const { login, client } = await start(t);
+  const owner = await login(1);
+  const guest = client();
+  const sharp = require('sharp');
+  const photo = (await sharp({ create: { width: 1200, height: 800, channels: 3, background: 'blue' } })
+    .png().toBuffer()).toString('base64');
+  const service = { ...item, kind: 'equipment', machine: 'other', title: 'Land levelling', unit: 'hour', operatorConsent: true, photo };
+  await owner('/listings', 'POST', { ...service, crop: 'tomato' }, 400);
+  const { id } = await owner('/listings', 'POST', service, 201);
+  const [listing] = await guest('/listings?kind=equipment');
+  assert.equal(listing.hasPhoto, 1);
+  assert.equal(listing.hasOwnerPhoto, 0);
+  assert.equal(listing.photo, undefined);
+  const url = `/listings/${id}/photo`;
+  const image = await sharp(await guest(url)).metadata();
+  assert.deepEqual([image.format, image.width, image.height], ['jpeg', 960, 640]);
+  await owner(`/listings/${id}`, 'DELETE');
+  await guest(url, 'GET', undefined, 404);
 });
 
 test('seller photos are available only for active crops and not embedded in search', async t => {

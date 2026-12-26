@@ -1180,6 +1180,7 @@ test('tool illustrations do not advertise prices without an operator', async () 
   });
   render(<App />);
   expect(await screen.findByText('No matching services')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /View all \(13\)/ })).toBeInTheDocument();
   expect(screen.getByRole('img', { name: 'Tractor cultivation' })).toBeInTheDocument();
   const tractor = screen.getByRole('button', { name: /Tractor cultivation/ });
   expect(tractor).toHaveTextContent('No matching rate');
@@ -1196,7 +1197,7 @@ test('tool and rate filters narrow service counts and prices together', async ()
     if (url === '/api/areas') return json(areas);
     if (url === '/api/session') return json({ mode: 'local', user: null });
     if (url.startsWith('/api/listings?')) return json([
-      { ...service, id: 1, title: 'Field preparation' },
+      { ...service, id: 1, title: 'Field preparation', hasPhoto: 1, hasOwnerPhoto: 1 },
       { ...service, id: 2, title: 'Hourly tractor', unit: 'hour', price: 450 },
       { ...service, id: 3, title: 'Weeding', machine: 'rotary' },
     ]);
@@ -1211,6 +1212,8 @@ test('tool and rate filters narrow service counts and prices together', async ()
   fireEvent.click(tractor);
   expect(screen.getByText('Matching services: 1')).toBeInTheDocument();
   expect(screen.getByText('Field preparation')).toBeInTheDocument();
+  expect(screen.getByAltText('Field preparation')).toHaveAttribute('src', '/api/listings/1/photo');
+  expect(screen.getByText(/Operator photo/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Per hour' }));
   expect(screen.queryByText('Field preparation')).toBeNull();
   expect(screen.getByText('Hourly tractor')).toBeInTheDocument();
@@ -1235,6 +1238,9 @@ test('operator publishes a tool-specific service rate instead of a daily price',
   });
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Offer a service' }));
+  const upload = screen.getByLabelText(/Equipment photo/);
+  fireEvent.change(upload, { target: { files: [new File(['test'], 'test.txt', { type: 'text/plain' })] } });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Choose a JPEG, PNG or WebP');
   fireEvent.change(screen.getByLabelText('Service name'), { target: { value: 'Ploughing' } });
   fireEvent.change(screen.getByRole('combobox', { name: 'Tool or attachment' }), { target: { value: 'chisel' } });
   expect(screen.getByLabelText('₹ per acre including operator')).toBeInTheDocument();

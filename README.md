@@ -90,7 +90,14 @@ can sign in to test accounts. Local mode refuses production startup.
    the operator's rate per acre or hour, including the operator. **Browse by tool**
    shows illustrated cards with matching service counts and rate ranges.
    Scroll across or choose **View all**, then filter by tool and **Per acre**
-   or **Per hour**. Select a tool again to remove just that filter. The separate [Tamil Nadu
+   or **Per hour**. Select a tool again to remove just that filter. **Offer a service**
+   starts with the selected tool and rate unit. Operators can preview and
+   publish one optional public equipment photo (JPEG, PNG or WebP up to
+   15 MB) per listing. Only upload photos you have permission to publish.
+   Photos are resized, stripped of metadata and hidden when the listing
+   is deactivated or the account is suspended. The operator's profile
+   photo is separate. **My bookings & requests** expands above the gallery.
+   The separate [Tamil Nadu
    Agricultural Engineering Department schedule](https://aed.tn.gov.in/en/services/evaadagai/land-developement/)
    is an undated reference, not a local operator quote. It never sets booking totals.
    Machinery references for the illustrations (TNAU AgriTech):
@@ -581,6 +588,26 @@ Tamil Nadu Agricultural University sources:
   [paddy](https://agritech.tnau.ac.in/crop_protection/rice/crop_prot_crop_insectpest%20_cereals_paddy_12.html),
   [tomato](https://agritech.tnau.ac.in/crop_protection/tomato/tomato_1.html)
   and [green gram](https://agritech.tnau.ac.in/crop_protection/greenblack/crop_prot_crop_insect_pul_bla_and%20green_1.html).
+
+### Tools gallery photos
+
+The cropped WebP covers in `frontend/public/tools` illustrate fieldwork,
+equipment families and crops, not specific machines offered for hire.
+The inset drawings identify the tools. Sources:
+
+- WordPress Photos (CC0): [tractor](https://wordpress.org/photos/photo/8096a96a28/),
+  [rice combine](https://wordpress.org/photos/photo/8126a5f244/),
+  [turmeric](https://wordpress.org/photos/photo/159694d23a/),
+  [paddy field](https://wordpress.org/photos/photo/74365c615e/),
+  [farmland](https://wordpress.org/photos/photo/2456857079/),
+  [ploughing](https://wordpress.org/photos/photo/8136a27f65/).
+- Wikimedia Commons (CC0): [seed drill, Blonder1984](https://commons.wikimedia.org/?curid=15488390),
+  [subsoiler, Choi Kwang-mo](https://commons.wikimedia.org/?curid=89081255),
+  [drainage trencher, Nationaal Archief](https://commons.wikimedia.org/?curid=66536843).
+- Wikimedia Commons (public domain): [peanut harvester, Niceplaza](https://commons.wikimedia.org/?curid=7285049),
+  [rotary tiller, Fev](https://commons.wikimedia.org/?curid=3879410),
+  [broadcast seeder, USFWS Mountain-Prairie](https://commons.wikimedia.org/?curid=48455262),
+  [groundnuts, USDA](https://commons.wikimedia.org/?curid=104311741).
 
 ### Demo catalog images
 

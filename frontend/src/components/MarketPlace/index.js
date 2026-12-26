@@ -26,13 +26,14 @@ export function LocationFields({ required = false, state, district, onState, onD
   </>
 }
 
-function ListingForm({ kind, machines, onAdded, selectedCrop }) {
+function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
   const { t, user, setUser } = useFarm()
   const registering = kind === 'equipment' && !user.operatorRegisteredAt
   const [consent, setConsent] = useState(false)
   const [state, setState] = useState(user.state || '')
   const [district, setDistrict] = useState(user.district || '')
-  const [rateUnit, setRateUnit] = useState('acre')
+  const [rateUnit, setRateUnit] = useState(unit || 'acre')
+  const [equipmentPhoto, setEquipmentPhoto] = useState('')
   const { busy, error, run } = useAction()
   const crop = kind === 'crop'
   function publish(event) {
@@ -48,7 +49,8 @@ function ListingForm({ kind, machines, onAdded, selectedCrop }) {
     }
     run(async () => {
       const photo = data.get('photo')
-      if (photo?.size) body.photo = await compressPhoto(photo, t)
+      if (equipmentPhoto) body.photo = equipmentPhoto
+      else if (photo?.size) body.photo = await compressPhoto(photo, t)
       const created = await api('/listings', { method: 'POST', body })
       if (registering && created.operatorRegisteredAt) setUser({ ...user, operatorRegisteredAt: created.operatorRegisteredAt })
       onAdded()
@@ -69,7 +71,7 @@ function ListingForm({ kind, machines, onAdded, selectedCrop }) {
         <input required name="title" maxLength={120} />
       </label>
       {!crop && <label>{t('Tool or attachment','கருவி','పనిముట్టు','कृषि यंत्र')}
-        <select name="machine" required defaultValue="">
+        <select name="machine" required defaultValue={tool}>
           <option disabled value="">{t('Select tool','கருவியைத் தேர்வு செய்க','పరికరం ఎంచుకోండి','यंत्र चुनें')}</option>
           {Object.entries(machines).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           <option value="other">{t('Other (include tool in service name)','மற்றவை (சேவைப் பெயரில் குறிப்பிடவும்)','ఇతర (సేవ పేరులో చేర్చండి)','अन्य (सेवा नाम में लिखें)')}</option>
@@ -99,11 +101,28 @@ function ListingForm({ kind, machines, onAdded, selectedCrop }) {
       </label>
     </div>
     <label>{t('Description', 'விவரம்', 'వివరణ', 'विवरण')}
-      <textarea name="description" rows={3} maxLength={1500} />
+      <textarea name="description" rows={crop ? 3 : 2} maxLength={1500} placeholder={crop ? undefined :
+        t('Fuel, travel costs and what is included','எரிபொருள், பயணச் செலவு மற்றும் சேர்க்கப்பட்டவை','ఇంధనం, ప్రయాణ ఖర్చులు, ధరలో ఉన్నవి','ईंधन, यात्रा खर्च और दर में क्या शामिल है')} />
     </label>
     {crop && <label>{t('Crop photo (optional, public)','பயிர் படம் (விருப்பம், பொதுவில் தெரியும்)','పంట ఫోటో (ఐచ్ఛికం, అందరికీ కనిపిస్తుంది)','फसल की फोटो (वैकल्पिक, सार्वजनिक)')} · JPEG, PNG, WebP ≤ 15 MB
       <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} />
     </label>}
+    {!crop && <div className="equipment-upload">
+      <label>{t('Equipment photo (optional, public)','கருவி படம் (விருப்பம், பொதுவில் தெரியும்)','పరికరం ఫోటో (ఐచ్ఛికం, అందరికీ కనిపిస్తుంది)','यंत्र की फ़ोटो (वैकल्पिक, सार्वजनिक)')} · JPEG, PNG, WebP ≤ 15 MB
+        {!equipmentPhoto && <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event => {
+          const file = event.target.files[0]
+          if (!file) return
+          event.target.value = ''
+          run(async () => setEquipmentPhoto(await compressPhoto(file, t)))
+        }} />}
+      </label>
+      {equipmentPhoto && <div className="trade-row">
+        <img src={`data:image/jpeg;base64,${equipmentPhoto}`} alt={t('Photo preview','பட முன்னோட்டம்','ఫోటో ప్రివ్యూ','फ़ोटो पूर्वावलोकन')} />
+        <button type="button" className="trade-button" disabled={busy} onClick={() => setEquipmentPhoto('')}>
+          {t('Remove photo','படத்தை நீக்கு','ఫోటో తీసివేయండి','फ़ोटो हटाएँ')}
+        </button>
+      </div>}
+    </div>}
     {crop && <small>{t('Signed-in buyers can see your phone number.', 'உள்நுழைந்த வாங்குபவர்கள் உங்கள் தொலைபேசி எண்ணைப் பார்க்கலாம்.', 'లాగిన్ అయిన కొనుగోలుదారులు మీ ఫోన్ నంబర్ చూడగలరు.', 'लॉग इन किए खरीदार आपका फ़ोन नंबर देख सकते हैं।')}</small>}
     {registering && <label className="trade-check">
       <input type="checkbox" required checked={consent} onChange={e => setConsent(e.target.checked)} />
@@ -134,17 +153,19 @@ function Listing({ item, onRemoved, renderBooking, machines }) {
       onRemoved()
     })
   }
-  return <article className="trade-panel trade-card">
+  return <article className={`trade-panel trade-card${crop ? '' : ' service-card'}`}>
     {crop && <figure className="crop-picture">
       {item.hasPhoto ? <img loading="lazy" alt={item.title} src={`/api/listings/${item.id}/photo`} />
         : <CropPicture crop={item.crop} name={item.title} />}
       <figcaption>{[cropNames(t)[item.crop], item.hasPhoto ? t('Seller photo','விற்பனையாளர் படம்','విక్రేత ఫోటో','विक्रेता की फोटो')
         : t('Illustration','விளக்கப்படம்','నమూనా చిత్రం','चित्रण')].filter(Boolean).join(' · ')}</figcaption>
     </figure>}
-    {machine && <div className="machine-card">
-      <MachineImage id={item.machine} name={machine} />
-      <small>{machine}</small>
-    </div>}
+    {!crop && (machine || !!item.hasPhoto) && <figure className="service-picture">
+      {item.hasPhoto ? <img loading="lazy" alt={item.title} src={`/api/listings/${item.id}/photo`} />
+        : <MachineImage id={item.machine} name={machine} />}
+      <figcaption>{[machine, item.hasPhoto ? t('Operator photo','இயக்குநர் படம்','ఆపరేటర్ ఫోటో','चालक की फ़ोटो')
+        : t('Illustration','விளக்கப்படம்','నమూనా చిత్రం','चित्रण')].filter(Boolean).join(' · ')}</figcaption>
+    </figure>}
     <div className="trade-row">
       <Icon className="trade-icon" aria-hidden="true" />
       <h3>{item.title}</h3>
@@ -206,6 +227,10 @@ function ToolBrowser({ machines, listings, tool, setTool, unit, setUnit }) {
           : `${t('View all','அனைத்தையும் காண்க','అన్నీ చూడండి','सभी देखें')} (${Object.keys(machines).length})`}
       </button>
     </div>
+    <small>{t('Photos show example fieldwork and crops, not equipment for hire.',
+      'படங்கள் மாதிரி வயல் பணிகளையும் பயிர்களையும் காட்டுகின்றன; வாடகைக் கருவிகள் அல்ல.',
+      'ఫోటోలు పనులు, పంటల ఉదాహరణలు మాత్రమే. అద్దెకు ఇచ్చే పరికరాలు కావు.',
+      'फ़ोटो खेत के काम और फ़सलों के उदाहरण हैं, किराए के यंत्रों की नहीं।')}</small>
     <div className="trade-row rate-options" role="group" aria-label={t('Rate type','கட்டண வகை','ధర రకం','दर का प्रकार')}>
       {units.map(([value, label]) => <button key={value} className={`trade-button${value === unit ? ' trade-primary' : ''}`}
         aria-pressed={value === unit} onClick={() => setUnit(value)}>{label}</button>)}
@@ -214,7 +239,10 @@ function ToolBrowser({ machines, listings, tool, setTool, unit, setUnit }) {
       {Object.entries(machines).map(([id, name]) => {
         const offers = listings?.filter(row => row.machine === id)
         return <button key={id} className="trade-panel machine-card" aria-pressed={tool === id} onClick={() => setTool(tool === id ? '' : id)}>
-          <MachineImage id={id} name={name} />
+          <span className="tool-cover">
+            <img src={`/tools/${id}.webp`} width="540" height="360" loading="lazy" alt="" />
+            <MachineImage id={id} name={name} />
+          </span>
           <span>{name}{offers && ` (${offers.length})`}</span>
           {offers && <ToolRates listings={offers} />}
         </button>
@@ -271,7 +299,7 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
       </Link>}
     </div>
     {!crop && <p>{t('Hire an operator to work your field. Each provider sets their own rate for each tool.', 'உங்கள் வயலில் வேலை செய்ய இயக்குநரை அமர்த்துங்கள். ஒவ்வொரு கருவிக்கும் வழங்குநர் கட்டணம் நிர்ணயிப்பார்.', 'మీ పొలంలో పని చేయడానికి ఆపరేటర్‌ను బుక్ చేయండి. ప్రతి పరికరానికి వారే ధర నిర్ణయిస్తారు.', 'खेत में काम के लिए चालक बुक करें। हर सेवा प्रदाता अपने यंत्र की दर तय करता है।')}</p>}
-    {!crop && <details className="trade-panel" open={creating}>
+    {!crop && creating && <details className="trade-panel rental-guide">
       <summary>{t('Operator checklist','இயக்குநர் சரிபார்ப்புப் பட்டியல்','ఆపరేటర్ తనిఖీ జాబితా','चालक की जाँच सूची')}</summary>
       <p>{t('List one tool per service and the district you cover. Include the operator in your rate. Describe fuel and transport terms. After approval, call the farmer to confirm timing before travelling.',
         'ஒரு சேவைக்கு ஒரு கருவியையும் மாவட்டத்தையும் குறிப்பிடவும். இயக்குநர் கட்டணத்தைச் சேர்க்கவும். எரிபொருள், போக்குவரத்து விவரங்களை எழுதவும். ஒப்புதலுக்குப் பின் அழைத்து நேரம் உறுதி செய்யவும்.',
@@ -279,20 +307,27 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
         'हर सेवा में एक यंत्र और ज़िला दर्ज करें। दर में चालक शामिल करें। ईंधन और परिवहन की शर्तें लिखें। मंज़ूरी के बाद फ़ोन पर किसान से समय तय करें।')}</p>
     </details>}
     {creating && mode === 'local' && <p className="farm-warning">{t('Test mode. Use fictional details only.', 'சோதனை மட்டும். கற்பனை விவரங்களைப் பயன்படுத்தவும்.', 'పరీక్ష మాత్రమే. కల్పిత వివరాలు వాడండి.', 'परीक्षण मोड। काल्पनिक जानकारी दें।')}</p>}
-    {creating && <ListingForm kind={kind} machines={machines} selectedCrop={selectedCrop} onAdded={() => {
+    {creating && <ListingForm kind={kind} machines={machines} selectedCrop={selectedCrop} tool={tool} unit={unit} onAdded={() => {
       reset()
       setCreating(false)
       reload('added')
     }} />}
     <div className="trade-panel trade-stack" role="search">
       {crop && <CropPicker marketplace value={selectedCrop} onChange={setSelectedCrop} />}
-      {!crop && <ToolBrowser machines={machines} listings={result.rows && matching} tool={tool} setTool={setTool} unit={unit} setUnit={setUnit} />}
-      <div className="trade-fields trade-filters">
+      <div className={crop ? 'trade-fields trade-filters' : 'equipment-filters'}>
         <VoiceSearch value={query} onChange={setQuery} suggestions={matchingNames(items.map(item => item.title), query)} label={crop
           ? t('Search crops', 'பயிர்களைத் தேடு', 'పంటలు వెతకండి', 'फ़सलें खोजें')
           : t('Search equipment', 'கருவிகளைத் தேடு', 'పరికరాలు వెతకండి', 'उपकरण खोजें')} />
-        <LocationFields state={state} district={district} onState={setState} onDistrict={setDistrict} />
+        {crop ? <LocationFields state={state} district={district} onState={setState} onDistrict={setDistrict} />
+          : <details className="rental-guide">
+            <summary><MapPin size={16} aria-hidden="true" /> {[district, state].filter(Boolean).map(value => placeName(value, t)).join(', ') ||
+              t('All locations','அனைத்து இடங்கள்','అన్ని ప్రాంతాలు','सभी स्थान')}</summary>
+            <div className="trade-fields">
+              <LocationFields state={state} district={district} onState={setState} onDistrict={setDistrict} />
+            </div>
+          </details>}
       </div>
+      {!crop && <ToolBrowser machines={machines} listings={result.rows && matching} tool={tool} setTool={setTool} unit={unit} setUnit={setUnit} />}
       <div className="trade-row">
         {user && <label className="trade-check"><input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} />
           {t('My listings only', 'என் விளம்பரங்கள் மட்டும்', 'నా ప్రకటనలు మాత్రమే', 'केवल मेरे विज्ञापन')}

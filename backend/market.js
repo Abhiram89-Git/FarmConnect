@@ -83,14 +83,13 @@ module.exports = function registerMarket(app, db, requireUser) {
     sendPhoto(res, await db.prepare(`SELECT u."profilePhoto" AS photo ${visibleListings} AND l.id=?`).get(req.params.id));
   });
   app.get('/api/listings/:id/photo', async (req, res) => {
-    sendPhoto(res, await db.prepare(`SELECT photo FROM listings WHERE id=? AND active=1 AND kind='crop'
-      AND "ownerId" IN (SELECT id FROM users WHERE "suspendedAt" IS NULL)`).get(req.params.id));
+    sendPhoto(res, await db.prepare(`SELECT l.photo ${visibleListings} AND l.id=?`).get(req.params.id));
   });
   app.post('/api/listings', requireUser, requirePhone, profile, photoUpload, async (req, res) => {
     const { kind, title, description, state, district, price, unit, quantity } = req.body;
     kindOf(kind);
     const crop = req.body.crop ?? null;
-    if (kind !== 'crop' && (crop || req.body.photo)) fail(400, 'Only crop listings accept crop photos and categories.');
+    if (kind !== 'crop' && crop !== null) fail(400, 'Only crop listings accept crop categories.');
     if (crop !== null && crop !== 'other' && !crops.includes(crop)) fail(400, 'Invalid crop category.');
     if (!Number.isFinite(price) || price <= 0 || price > 1e9 || Math.abs(Math.round(price * 100) / 100 - price) > 1e-8) {
       fail(400, 'Enter a positive price in rupees with up to two decimal places.');

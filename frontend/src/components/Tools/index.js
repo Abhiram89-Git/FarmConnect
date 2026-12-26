@@ -126,12 +126,12 @@ function Request({ booking, refresh, machines }) {
   </article>
 }
 
-function Requests({ revision, refresh, title, machines }) {
+function Requests({ revision, refresh, title, machines, expanded }) {
   const { t } = useFarm()
   const result = useResults('/bookings', revision)
-  return <section className="trade-stack" id="rental-requests" tabIndex={-1}>
+  return <details className="trade-panel rental-guide" id="rental-requests" open={expanded}>
+    <summary><CalendarDays size={18} aria-hidden="true" /> {title}{result.rows && ` (${result.rows.length})`}</summary>
     <div className="trade-row">
-      <h2>{title}</h2>
       <button className="trade-button" onClick={refresh}><RefreshCw size={16} aria-hidden="true" />
         {t('Refresh bookings', 'முன்பதிவுகளைப் புதுப்பி', 'బుకింగ్‌లు నవీకరించండి', 'बुकिंग रीफ़्रेश करें')}
       </button>
@@ -140,7 +140,7 @@ function Requests({ revision, refresh, title, machines }) {
       ? <div className="trade-grid">{rows.map(booking => <Request key={booking.id} booking={booking} refresh={refresh} machines={machines} />)}</div>
       : <p className="trade-empty">{t('No incoming or outgoing requests yet.', 'இதுவரை கோரிக்கைகள் வரவோ அனுப்பப்படவோ இல்லை.', 'ఇంకా అభ్యర్థనలు రాలేదు లేదా పంపలేదు.', 'अभी कोई अनुरोध नहीं आया या भेजा गया।')}</p>}
     </Results>
-  </section>
+  </details>
 }
 
 function HireReferences() {
@@ -196,16 +196,12 @@ export default function Tools() {
   const [revision, setRevision] = useState(0)
   const refresh = () => setRevision(value => value + 1)
   const title = t('My bookings & requests', 'என் முன்பதிவுகளும் கோரிக்கைகளும்', 'నా బుకింగ్‌లు, అభ్యర్థనలు', 'मेरी बुकिंग और अनुरोध')
-  if (user?.suspendedAt) return <div className="trade trade-stack">
-    <Requests title={title} revision={revision} refresh={refresh} machines={machines} />
-  </div>
   return <div key={user?.id} className="trade trade-stack">
-    {user && <button className="trade-button rental-jump" onClick={() => document.getElementById('rental-requests').focus()}>
-      <CalendarDays size={18} aria-hidden="true" /> {title} ↓
-    </button>}
-    <Listings key={`${area.state}:${area.district}`} kind="equipment" machines={machines} onRemoved={refresh} renderBooking={item => <BookingForm item={item} refresh={refresh} />} />
-    <HireReferences />
-    {user && <Requests title={title} revision={revision} refresh={refresh} machines={machines} />}
-    <ToolGuide />
+    {user && <Requests title={title} revision={revision} refresh={refresh} machines={machines} expanded={!!user.suspendedAt} />}
+    {!user?.suspendedAt && <>
+      <Listings key={`${area.state}:${area.district}`} kind="equipment" machines={machines} onRemoved={refresh} renderBooking={item => <BookingForm item={item} refresh={refresh} />} />
+      <HireReferences />
+      <ToolGuide />
+    </>}
   </div>
 }

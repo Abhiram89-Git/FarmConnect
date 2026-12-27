@@ -5,6 +5,7 @@ import { useFarm, api, matchingNames, VoiceSearch, PhoneRequired } from '../../F
 import { placeName } from '../../placeNames'
 import { Call, Failure, Results, rupees, useAction, useResults } from './shared'
 import { Prices } from '../Home/Services'
+import { MachineryLink } from '../Home/LocalServices'
 import MachineImage from '../Tools/MachineImage'
 import compressPhoto from '../../compressPhoto'
 import { cropNames, CropPicture, CropPicker } from './CropPicker'
@@ -422,7 +423,7 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
           </button>}
           {filtered && <button className="trade-button" onClick={reset}>{t('Show all offers','அனைத்து பதிவுகள்','అన్ని ప్రకటనలు','सभी ऑफ़र देखें')}</button>}
           {crop ? <Link className="trade-button" to="/marketplace#mandi-title">{t('Check mandi prices','சந்தை விலைகளைப் பார்','మార్కెట్ ధరలు చూడండి','मंडी भाव देखें')}</Link>
-            : <a className="trade-button" href="#tool-browser">{t('Explore equipment','கருவிகளைப் பார்','పరికరాలు చూడండి','यंत्र देखें')}</a>}
+            : <><a className="trade-button" href="#tool-browser">{t('Explore equipment','கருவிகளைப் பார்','పరికరాలు చూడండి','यंत्र देखें')}</a><MachineryLink /></>}
           {!creating && user?.phone !== null && (user?.name
             ? <button className="trade-button trade-primary" onClick={() => {
               setCreating(true)

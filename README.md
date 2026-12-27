@@ -162,6 +162,33 @@ can sign in to test accounts. Local mode refuses production startup.
    the browser provider. Legacy catalog details, sample posts and some
    provider messages remain in English. Listings retain their original text.
 
+## District discovery and agricultural sources
+
+On Home, **Find nearby districts** requests location only after a tap. It
+compares coordinates locally with approximate reference towns, showing up to
+three supported districts within about 60 km of a reference point. This is
+not a boundary lookup: confirm the district or use the manual selector.
+The finder does not upload or store coordinates or edit the saved profile.
+The separate weather location button still requests a coordinate forecast.
+Reference points are rounded and adapted from [GeoNames](https://www.geonames.org/export/)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+When district snapshots are empty, Home checks saved statewide reports and
+labels the other districts explicitly, without calling the live government feed.
+Map searches open Google Maps only on click with the selected district and
+state, not device coordinates. These are external results, not approved dealers
+or bookable FarmConnect offers. Confirm availability before travelling.
+
+Sources: [Telangana district directory](https://www.telangana.gov.in/about/districts/),
+[state agriculture contacts](https://www.telangana.gov.in/departments/agriculture-and-co-operation/),
+[Nizamabad laboratories](https://nizamabad.telangana.gov.in/departments/agriculture/),
+[Jagtial extension services](https://jagtial.telangana.gov.in/agriculture-department/),
+[Coimbatore crops](https://coimbatore.nic.in/agriculture/),
+[FARMS machinery hire](https://agrimachinery.nic.in/Index/farmsapp),
+[PPQS references](https://ppqs.gov.in/divisions/cib-rc/major-uses-of-pesticides)
+and [myScheme](https://www.myscheme.gov.in/search). Directory links are not
+real-time inventory, crop prescriptions or eligibility determinations.
+
 ## Install and use offline
 
 Open the production site over HTTPS while connected. On supported browsers,

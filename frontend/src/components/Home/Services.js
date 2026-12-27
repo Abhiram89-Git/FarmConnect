@@ -40,7 +40,7 @@ function Feedback({ busy, error }) {
   return <p role="alert">{message}</p>
 }
 
-function locate() {
+export function locate() {
   return new Promise((resolve, reject) => {
     const unavailable = error => reject(new Error(`geolocation-${error.code}`))
     if (!navigator.geolocation) {

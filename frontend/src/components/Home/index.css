@@ -88,6 +88,17 @@ body.dark-mode .farm-report .farm-loss { color: #ffaca4; }
 .home-welcome { position: relative; z-index: 2; max-width: 650px; width: 62%; }
 .home-welcome time { display: block; color: var(--gold); font-size: .9rem; font-weight: 650; margin-bottom: 5px; }
 .farm-finder .farm-location { margin: 0 0 12px; }
+.district-finder { display: grid; justify-items: start; gap: 8px; margin-bottom: 12px; }
+.district-finder .farm-soft { display: inline-flex; align-items: center; gap: 8px; text-align: start; }
+.district-finder .district-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.district-options small { flex-basis: 100%; }
+.farm-app .district-finder :is(small, p, a) { color: white; }
+.local-services { margin-top: 16px; }
+.local-services .trade-row { justify-content: flex-start; }
+.local-services .trade-row:last-child { border-top: 1px solid var(--line); padding-top: 14px; }
+.local-services h2 svg { vertical-align: middle; color: var(--green); }
+.local-services small { color: var(--muted); }
+.local-services .trade-button { text-align: start; }
 .farm-finder .farm-location svg { color: var(--gold); flex-shrink: 0; }
 .farm-app .farm-finder :is(button,select):focus-visible { outline-color: var(--gold); }
 .home-actions {

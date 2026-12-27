@@ -409,6 +409,50 @@ test('choosing a weather suggestion keeps the forecast collapsed and does not ch
   expect(within(forecast).getByText('18–28°C · 10%')).toBeVisible();
 });
 
+test('district detection stays local until confirmation and empty district prices show labelled state results', async () => {
+  window.history.replaceState({}, '', '/');
+  const getCurrentPosition = jest.fn(success => success({ coords: { latitude: 18.672, longitude: 78.099 } }));
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } });
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/areas') return json([{ district: 'Nizamabad', state: 'Telangana', stock: [] }, ...areas]);
+    if (url === '/api/products' || url === '/api/market-highlights?state=Telangana&district=Nizamabad') return json([]);
+    if (url === '/api/market-highlights?state=Telangana') return json([
+      { commodity: 'Onion', market: 'Town', district: 'Hyderabad', date: '2026-12-26', modal: 2500 }
+    ]);
+    if (url === '/api/weather?location=Nizamabad&state=Telangana') return json({
+      location: 'Nizamabad', time: '2026-12-26T14:00', temperature: 25, forecast: []
+    });
+    throw new Error(url);
+  });
+  render(<App />);
+  await screen.findByRole('option', { name: 'Nizamabad, Telangana' });
+  expect(getCurrentPosition).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Find nearby districts' }));
+  const suggestion = await screen.findByRole('button', { name: 'Nizamabad, Telangana' });
+  expect(screen.getByLabelText('Farm location')).toHaveValue('');
+  expect(global.fetch.mock.calls.some(([url]) => url.includes('latitude') || url.includes('market-highlights'))).toBe(false);
+  fireEvent.click(suggestion);
+  expect(await screen.findByText(/Showing saved prices from other districts/)).toBeVisible();
+  expect(screen.getByText('Town · Hyderabad')).toBeVisible();
+  expect(screen.getByRole('link', { name: /Soil testing/ })).toHaveAttribute('href', 'https://nizamabad.telangana.gov.in/departments/agriculture/');
+  expect(decodeURIComponent(screen.getByRole('link', { name: /Farm supply shops/ }).href)).toContain('Nizamabad, Telangana, India');
+  expect(global.fetch.mock.calls.some(([url]) => url.includes('latitude') || url.startsWith('/api/prices'))).toBe(false);
+});
+
+test('distant positions do not replace a manually chosen district', async () => {
+  window.history.replaceState({}, '', '/');
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
+    getCurrentPosition: success => success({ coords: { latitude: 28.6, longitude: 77.2 } })
+  } });
+  render(<App />);
+  await screen.findByRole('option', { name: 'Salem, Tamil Nadu' });
+  fireEvent.change(screen.getByLabelText('Farm location'), { target: { value: '0' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Find nearby districts' }));
+  expect(await screen.findByText(/No supported town within 60 km/)).toBeVisible();
+  expect(screen.getByLabelText('Farm location')).toHaveValue('0');
+});
+
 test('device location shows progress and requests weather only after coordinates arrive', async () => {
   window.history.replaceState({}, '', '/');
   let located;
@@ -1517,7 +1561,8 @@ test('an empty district search broadens to real state offers without changing th
     throw new Error(url);
   });
   render(<App />);
-  fireEvent.change(await screen.findByLabelText('Farm location'), { target: { value: '0' } });
+  await screen.findByRole('option', { name: 'Salem, Tamil Nadu' });
+  fireEvent.change(screen.getByLabelText('Farm location'), { target: { value: '0' } });
   expect(await screen.findByRole('link', { name: 'List your harvest' })).toHaveAttribute('href', '/account?sell=1');
   fireEvent.click(screen.getByRole('button', { name: 'Search across: Tamil Nadu' }));
   expect(await screen.findByText('Erode onions')).toBeVisible();

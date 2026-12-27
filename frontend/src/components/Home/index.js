@@ -9,6 +9,7 @@ import { HomeProducts, productMatches } from './Shop'
 import { cropNames } from '../MarketPlace/CropPicker'
 import { PhotoForm } from './CropCheck'
 import { FarmOverview, MarketHighlights } from './HomeOverview'
+import LocalServices, { DistrictFinder } from './LocalServices'
 import { Assistant, Weather } from './Services'
 import { Guides, Loan } from './Guides'
 
@@ -93,6 +94,7 @@ export default function Home({ guides, cart, location }) {
           </button>
         </div>
         {location}
+        <DistrictFinder key={`${area.state}:${area.district}`} />
         <VoiceSearch label={t('Search farm supplies, crops and tools', 'உரம், பயிர், கருவி தேடுக', 'ఎరువులు, పంటలు, పరికరాలు వెతకండి', 'खाद, फ़सल या उपकरण खोजें')}
           value={search} onChange={value => { setSearch(value); setGuideQuery('') }} suggestions={suggestions}
           onSelect={({ path, label }) => {
@@ -127,6 +129,7 @@ export default function Home({ guides, cart, location }) {
       <div className="farm-updates"><Weather key={`${area.state}:${area.district}`} /></div>
     </div>
     <MarketHighlights />
+    <LocalServices />
     <h2 className="guide-heading">{t('Farm guides & services','வேளாண் வழிகாட்டிகள் மற்றும் சேவைகள்','వ్యవసాయ మార్గదర్శకాలు, సేవలు','खेती की जानकारी और सेवाएँ')}</h2>
     <div className="feature-buttons">
       <Link className="feature-btn" to="/crops"><Wheat aria-hidden="true" />{guides['/crops']}<ArrowRight className="feature-action" aria-hidden="true" /></Link>

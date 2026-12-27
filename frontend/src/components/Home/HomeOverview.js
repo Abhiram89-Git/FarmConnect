@@ -47,7 +47,10 @@ export function FarmOverview() {
 export function MarketHighlights() {
   const { t, lang, area } = useFarm()
   const { state, district } = area
-  const result = useResults(state ? `/market-highlights?${new URLSearchParams({ state, district })}` : null, 0)
+  const local = useResults(state ? `/market-highlights?${new URLSearchParams({ state, district })}` : null, 0)
+  const broader = !!district && local.rows?.length === 0
+  const statewide = useResults(broader ? `/market-highlights?${new URLSearchParams({ state })}` : null, 0)
+  const result = broader ? statewide : local
   const names = cropNames(t)
   return <section className="home-markets trade trade-panel">
     <Link to="/marketplace#mandi-title" className="home-section-link">
@@ -56,12 +59,16 @@ export function MarketHighlights() {
     {!state ? <p>{t('Choose a district for local prices.','உள்ளூர் விலைக்கு மாவட்டம் தேர்ந்தெடுக்கவும்.',
       'స్థానిక ధరల కోసం జిల్లా ఎంచుకోండి.','स्थानीय भाव के लिए ज़िला चुनें।')}</p> :
       <Results result={result}>{rows => rows.length ? <>
-        <small>{placeName(district || state, t)} · {t('Saved modal prices','சேமித்த பொதுவான விலை','నిల్వ చేసిన సాధారణ ధరలు','सहेजे गए सामान्य भाव')} / 100 kg</small>
+        {broader && <p>{t('No recent district reports. Showing saved prices from other districts.',
+          'சமீபத்திய மாவட்டத் தரவு இல்லை. பிற மாவட்டங்களின் சேமித்த விலைகள்.',
+          'తాజా జిల్లా నివేదికలు లేవు. ఇతర జిల్లాల నిల్వ ధరలు చూపుతున్నాం.',
+          'हाल के ज़िला भाव नहीं मिले। अन्य ज़िलों के सहेजे हुए भाव दिखाए गए हैं।')}</p>}
+        <small>{placeName(broader ? state : district || state, t)} · {t('Saved modal prices','சேமித்த பொதுவான விலை','నిల్వ చేసిన సాధారణ ధరలు','सहेजे गए सामान्य भाव')} / 100 kg</small>
         <div className="home-quotes">
           {rows.map(row => <article key={row.commodity}>
             <strong>{names[row.commodity.toLowerCase().replaceAll(' ', '-')] || row.commodity}</strong>
             <b>{rupees(row.modal, lang)}</b>
-            <small>{[row.variety, row.grade, placeName(row.market, t)].filter(Boolean).join(' · ')}</small>
+            <small>{[row.variety, row.grade, placeName(row.market, t), !district || broader ? placeName(row.district, t) : ''].filter(Boolean).join(' · ')}</small>
             <time dateTime={row.date}>{shortDate(row.date, lang)}</time>
           </article>)}
         </div>

@@ -40,7 +40,7 @@ const translators = {
 
 export const farmTitle = t => t('My Farm', 'என் பண்ணை', 'నా పొలం', 'मेरा खेत');
 
-export function FarmProvider({ children }) {
+export function FarmProvider({ children, offline = false }) {
   const [lang, setLang] = useState(() => {
     const saved = localStorage.getItem('farmLanguage');
     return Object.keys(languages).includes(saved) ? saved : 'en';
@@ -72,6 +72,7 @@ export function FarmProvider({ children }) {
     document.documentElement.lang = lang;
   }, [lang]);
   useEffect(() => {
+    if (offline) return;
     const controller = new AbortController();
     api('/session', { signal: controller.signal }).then(setSession).catch(err => {
       if (!controller.signal.aborted) setError(err.message);
@@ -80,7 +81,7 @@ export function FarmProvider({ children }) {
       if (!controller.signal.aborted) setAreaError(err.message);
     });
     return () => controller.abort();
-  }, []);
+  }, [offline]);
   const setUser = user => {
     setWeatherNotice(null);
     if (!user) setManual(null);

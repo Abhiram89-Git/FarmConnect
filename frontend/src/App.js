@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Routes, Route, useLocation } from 'react-router-dom'
 import { CircleUserRound, House, Leaf, MapPin, ShoppingCart, Store, Tractor } from 'lucide-react'
 import Account from './Account'
+import Offline, { AppAccess } from './Offline'
 import { NotificationBell, Notifications, useNotifications } from './Notifications'
 import Dealer, { AdminDashboard, DealerProfile } from './components/Home/Dealer'
 import { adminTitle, farmTitle, FarmProvider, languages, useFarm } from './Farm'
@@ -101,6 +102,7 @@ function AppLayout() {
         </div>
       </header>
       <main id="main-content" className="site-main" tabIndex={-1}>
+        <AppAccess home={pathname === '/'} />
         {user?.suspendedAt && <section className="trade trade-stack">
           <p className="farm-warning" role="alert">{t('Account suspended. You can still manage existing orders and bookings.',
             'கணக்கு இடைநிறுத்தப்பட்டுள்ளது. பழைய ஆர்டர்களையும் முன்பதிவுகளையும் நிர்வகிக்கலாம்.',
@@ -145,6 +147,9 @@ function AppLayout() {
   )
 }
 
-const App = () => <BrowserRouter><FarmProvider><AppLayout /></FarmProvider></BrowserRouter>
+function App() {
+  const offline = window.location.pathname === '/offline'
+  return <BrowserRouter><FarmProvider offline={offline}>{offline ? <Offline /> : <AppLayout />}</FarmProvider></BrowserRouter>
+}
 
 export default App

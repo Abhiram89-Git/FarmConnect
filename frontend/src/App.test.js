@@ -48,6 +48,17 @@ afterEach(() => {
   document.body.classList.remove('dark-mode');
 });
 
+test('the offline library switches guides and languages without loading accounts or APIs', () => {
+  window.history.replaceState({}, '', '/offline');
+  render(<App />);
+  expect(screen.getByText(/Sample calendar only/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Loan calculator' }));
+  expect(screen.getByLabelText('Months')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'hi' } });
+  expect(screen.getByLabelText('महीने')).toBeVisible();
+  expect(global.fetch).not.toHaveBeenCalled();
+});
+
 test('home keeps shopping one tap away and moves My Farm into the main navigation', async () => {
   window.history.replaceState({}, '', '/');
   render(<App />);

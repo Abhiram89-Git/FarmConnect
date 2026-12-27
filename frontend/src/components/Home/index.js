@@ -12,6 +12,15 @@ import { FarmOverview, MarketHighlights } from './HomeOverview'
 import { Assistant, Weather } from './Services'
 import { Guides, Loan } from './Guides'
 
+export function guideTools(t) {
+  return [
+    ['calendar', CalendarDays, t('Crop calendar', 'பயிர் நாட்காட்டி', 'పంట క్యాలెండర్', 'फसल कैलेंडर')],
+    ['schemes', Landmark, t('Government schemes', 'அரசுத் திட்டங்கள்', 'ప్రభుత్వ పథకాలు', 'सरकारी योजनाएँ')],
+    ['pests', Bug, t('Pest guide', 'பூச்சி வழிகாட்டி', 'తెగుళ్ల గైడ్', 'कीट गाइड')],
+    ['loan', Calculator, t('Loan calculator', 'கடன் கணிப்பான்', 'రుణ గణన', 'ऋण कैलकुलेटर')]
+  ]
+}
+
 function ScanCrop() {
   const { t } = useFarm()
   const [crop, choose] = useState('')
@@ -64,12 +73,7 @@ export default function Home({ guides, cart, location }) {
       .filter(item => !matches.some(match => match.path === item.path && match.label === query)),
     { label: query, detail: t('Farm guides', 'வழிகாட்டிகள்', 'మార్గదర్శకాలు', 'मार्गदर्शिका') }
   ]
-  const tools = [
-    ['calendar', CalendarDays, t('Crop calendar', 'பயிர் நாட்காட்டி', 'పంట క్యాలెండర్', 'फसल कैलेंडर')],
-    ['schemes', Landmark, t('Government schemes', 'அரசுத் திட்டங்கள்', 'ప్రభుత్వ పథకాలు', 'सरकारी योजनाएँ')],
-    ['pests', Bug, t('Pest guide', 'பூச்சி வழிகாட்டி', 'తెగుళ్ల గైడ్', 'कीट गाइड')],
-    ['loan', Calculator, t('Loan calculator', 'கடன் கணிப்பான்', 'రుణ గణన', 'ऋण कैलकुलेटर')]
-  ]
+  const tools = guideTools(t)
   function toggleTheme() {
     document.body.classList.toggle('dark-mode', !dark)
     localStorage.setItem('darkMode', String(!dark))

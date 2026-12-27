@@ -125,6 +125,10 @@ body.dark-mode .farm-app {
   box-shadow: var(--shadow);
   margin-bottom: 20px;
 }
+.app-access:not(:empty) { justify-content: flex-end; margin-bottom: 12px; }
+.app-access strong { margin-right: auto; }
+.offline-library { padding-block: 24px; }
+.offline-library .trade-row h1 { margin-right: auto; }
 
 .site-header-inner {
   max-width: 1440px;

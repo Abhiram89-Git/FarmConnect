@@ -19,8 +19,15 @@
       "sizes": "512x512"
     }
   ],
-  "start_url": ".",
+  "id": "/",
+  "scope": "/",
+  "start_url": "/",
+  "shortcuts": [
+    { "name": "Offline guides", "url": "/offline" },
+    { "name": "My Farm", "url": "/my-farm" },
+    { "name": "Market", "url": "/marketplace" }
+  ],
   "display": "standalone",
-  "theme_color": "#204e3d",
-  "background_color": "#ffffff"
+  "theme_color": "#075337",
+  "background_color": "#f8f7f0"
 }

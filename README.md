@@ -155,6 +155,25 @@ can sign in to test accounts. Local mode refuses production startup.
    the browser provider. Legacy catalog details, sample posts and some
    provider messages remain in English. Listings retain their original text.
 
+## Install and use offline
+
+Open the production site over HTTPS while connected. On supported browsers,
+choose **Install FarmConnect** on Home when offered, or use the browser's
+install menu. On iPhone or iPad use Safari → Share → Add to Home Screen.
+Installation is optional. The development server does not register a worker.
+
+Wait for **Offline guides** on Home before disconnecting. After setup, opening
+the app without a connection leads to `/offline`. Crop guides, the sample
+calendar, pest information, scheme summaries and the loan calculator work in
+all four languages. Official links and voice recognition may require internet.
+Use **Return online** after reconnecting. An open page is not automatically
+reloaded on connection loss; save any work after reconnecting.
+
+The service worker caches the production app shell and icons only, not API
+responses, accounts, farm records, photos or orders. It never queues writes.
+Clearing site data or browser storage eviction requires another online visit.
+Close all FarmConnect windows and reopen online to activate a pending update.
+
 ## Live providers
 
 Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to

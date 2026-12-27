@@ -2,6 +2,52 @@ const { fail, text } = require('./account');
 const { crops } = require('./crops');
 const { validDate } = require('./dates');
 
+const day = 86400000;
+const todayInIndia = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+
+function schedule(crop, cycle = crop.id) {
+  const start = Date.parse(crop.sowing);
+  const days = (Date.parse(crop.harvest) - start) / day;
+  const checkpoints = [
+    ['sowing', 0], ['moisture', Math.round(days / 4)], ['nutrition', Math.round(days / 2)],
+    ['water', Math.round(days * 3 / 4)], ['harvest', days]
+  ];
+  return checkpoints.map(([activity, offset]) => ({
+    id: `${cycle}:${activity}`, cropId: crop.id, crop: crop.crop, activity,
+    date: new Date(start + offset * day).toISOString().slice(0, 10), done: false
+  }));
+}
+
+function decode(data) {
+  if (data === null) return { revision: 0, crops: [], tasks: [], ledger: [] };
+  const farm = JSON.parse(data);
+  for (const crop of farm.crops) {
+    if (crop.scheduled) continue;
+    // Old snapshots have no scheduling metadata. Never re-create dismissed tasks.
+    crop.scheduled = true;
+    if (crop.harvest >= todayInIndia()) farm.tasks.push(...schedule(crop));
+  }
+  return farm;
+}
+
+function reminders(farm) {
+  const today = todayInIndia();
+  const end = new Date(Date.parse(today) + 7 * day).toISOString().slice(0, 10);
+  return farm.tasks.filter(task => !task.done && task.date <= end).map(task => {
+    const stage = task.date < today ? 'overdue' : task.date === today ? 'today' : 'upcoming';
+    return { audience: 'farm', id: task.id, revision: farm.revision, day: today, stage, date: task.date,
+      label: task.label, crop: task.crop, activity: task.activity,
+      readAt: task.readStage === stage ? task.readAt : null };
+  }).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function retireCycle(farm, id) {
+  farm.tasks = farm.tasks.filter(task => task.cropId !== id || task.done);
+  for (const task of farm.tasks) {
+    if (task.cropId === id) delete task.cropId;
+  }
+}
+
 function amount(value) {
   if (!Number.isFinite(value) || value <= 0 || value > 1e9 || Math.round(value * 100) / 100 !== value) {
     fail(400, 'Enter a positive value with up to two decimals.');
@@ -14,7 +60,7 @@ function entry(kind, body, id) {
     const { crop, sowing, harvest } = body;
     if (!crops.includes(crop)) fail(400, 'Select a crop.');
     if (!validDate(sowing) || !validDate(harvest) || harvest <= sowing) fail(400, 'Harvest must be after sowing.');
-    return { id, crop, sowing, harvest };
+    return { id, crop, sowing, harvest, scheduled: true };
   }
   const { date, type } = body;
   if (!validDate(date)) fail(400, 'Choose a valid date.');
@@ -26,9 +72,6 @@ function entry(kind, body, id) {
 
 module.exports = function registerFarm(app, db, requireUser) {
   const read = db.prepare('SELECT "farmData" FROM users WHERE id=?');
-  function decode(data) {
-    return data === null ? { revision: 0, crops: [], tasks: [], ledger: [] } : JSON.parse(data);
-  }
   app.get('/api/my-farm', requireUser, async (req, res) => res.json(decode((await read.get(req.user.id)).farmData)));
   app.patch('/api/my-farm', requireUser, async (req, res) => {
     const { kind, action, revision, id } = req.body;
@@ -39,18 +82,51 @@ module.exports = function registerFarm(app, db, requireUser) {
     if (kind === 'farm' && action === 'save') {
       farm.name = text(req.body.name, 'farm name');
       farm.acres = amount(req.body.acres);
+    } else if (kind === 'reminders' && action === 'read') {
+      const alerts = reminders(farm);
+      if (!alerts.length || req.body.day !== todayInIndia()) fail(409, conflict);
+      const stages = new Map(alerts.map(row => [row.id, row.stage]));
+      for (const task of farm.tasks) {
+        if (stages.has(task.id)) {
+          task.readStage = stages.get(task.id);
+          task.readAt = Date.now();
+        }
+      }
     } else {
       if (!farm.name || !['crops', 'tasks', 'ledger'].includes(kind)) fail(400, 'Invalid farm update.');
       const rows = farm[kind];
       if (action === 'add') {
-        rows.push(entry(kind, req.body, revision + 1));
+        const row = entry(kind, req.body, revision + 1);
+        rows.push(row);
+        if (kind === 'crops') farm.tasks.push(...schedule(row));
       } else {
         const index = rows.findIndex(row => row.id === id);
         if (index < 0) fail(404, 'Farm record unavailable.');
-        if (action === 'remove') rows.splice(index, 1);
-        else if (kind === 'tasks' && action === 'toggle') rows[index].done = !rows[index].done;
-        else if (kind === 'crops' && action === 'edit') rows[index] = entry(kind, req.body, id);
-        else fail(400, 'Invalid farm update.');
+        if (action === 'remove') {
+          rows.splice(index, 1);
+          if (kind === 'crops') retireCycle(farm, id);
+        } else if (kind === 'tasks' && action === 'toggle') {
+          rows[index].done = !rows[index].done;
+          delete rows[index].readStage;
+          delete rows[index].readAt;
+        } else if (kind === 'crops' && action === 'edit') {
+          const previousCrop = rows[index];
+          const crop = entry(kind, req.body, id);
+          rows[index] = crop;
+          if (crop.crop !== previousCrop.crop) {
+            retireCycle(farm, id);
+            farm.tasks.push(...schedule(crop, revision + 1));
+          } else {
+            const dates = new Map(schedule(crop).map(task => [task.activity, task.date]));
+            for (const task of farm.tasks) {
+              if (task.cropId === id && !task.done && task.date !== dates.get(task.activity)) {
+                task.date = dates.get(task.activity);
+                delete task.readStage;
+                delete task.readAt;
+              }
+            }
+          }
+        } else fail(400, 'Invalid farm update.');
       }
     }
     farm.revision++;
@@ -62,3 +138,5 @@ module.exports = function registerFarm(app, db, requireUser) {
     res.json(farm);
   });
 };
+
+module.exports.farmReminders = data => reminders(decode(data));

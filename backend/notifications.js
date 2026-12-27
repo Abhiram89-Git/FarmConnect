@@ -1,5 +1,6 @@
 const { fail, requireAdmin, requireSignedIn, text } = require('./account');
 const { transaction } = require('./database');
+const { farmReminders } = require('./my-farm');
 
 function setupInbox(db) {
   const columns = db.prepare('PRAGMA table_info(order_notifications)').all();
@@ -76,7 +77,12 @@ module.exports = function registerNotifications(app, db, requireUser) {
       WHERE "userId"=? AND ("readAt" IS NULL OR id IN (
         SELECT id FROM order_notifications WHERE "userId"=? ORDER BY id DESC LIMIT 30
       )) ORDER BY id DESC`).all(req.user.id, req.user.id);
-    res.json(rows.map(({ announcement, ...row }) => announcement === null ? row : { ...row, announcement }));
+    const inbox = rows.map(({ announcement, ...row }) => announcement === null ? row : { ...row, announcement });
+    if (req.user.suspendedAt == null) {
+      const { farmData } = await db.prepare('SELECT "farmData" FROM users WHERE id=?').get(req.user.id);
+      if (farmData) inbox.push(...farmReminders(farmData));
+    }
+    res.json(inbox);
   });
 
   app.patch('/api/notifications/read', requireSignedIn, async (req, res) => {

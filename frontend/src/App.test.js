@@ -104,6 +104,29 @@ test('My Farm shows personal totals and opens crop chat without sending records'
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/chat')).toBe(false);
 });
 
+test('farm bell opens the matching calendar day and date selection prefills a new activity', async () => {
+  window.history.replaceState({}, '', '/notifications');
+  const task = { id: '2:harvest', crop: 'paddy', activity: 'harvest', date: '2028-02-29', done: false };
+  const farm = { name: 'Field', acres: 1, revision: 2, crops: [], ledger: [],
+    tasks: [task, { id: 1, label: 'Repair pump', date: '2028-03-01', done: false }] };
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: { id: 1 } });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/notifications') return json([{ ...task, audience: 'farm', stage: 'upcoming' }]);
+    if (url === '/api/my-farm') return json(farm);
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('link', { name: /Paddy · Check harvest readiness/ }));
+  expect(await screen.findByRole('checkbox', { name: /Check harvest readiness/ })).toBeVisible();
+  expect(screen.queryByText('Repair pump')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+  fireEvent.click(screen.getByRole('button', { name: /1 March 2028,/ }));
+  expect(screen.getByText('Repair pump')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /Add for/ }));
+  expect(screen.getByLabelText('Date')).toHaveValue('2028-03-01');
+});
+
 test('Gemini carries the selected crop across follow-ups and keeps local guide questions private', async () => {
   window.history.replaceState({}, '', '/');
   const requests = [];

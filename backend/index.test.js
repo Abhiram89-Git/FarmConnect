@@ -814,6 +814,52 @@ test('a second app instance reads saved listings and profiles from disk', async 
   assert.equal(row.ownerName, 'Test 1');
   assert.equal(row.title, item.title);
 });
+test('crop calendar schedules existing cycles once, reschedules pending checks and keeps completed history', async t => {
+  const { login, db } = await start(t);
+  const owner = await login(1);
+  const crop = { id: 2, crop: 'paddy', sowing: '2096-02-28', harvest: '2096-03-03' };
+  const farm = { revision: 2, name: 'Farm', acres: 1, crops: [crop], tasks: [], ledger: [] };
+  db.prepare('UPDATE users SET farmData=? WHERE id=?').run(JSON.stringify(farm), (await owner('/session')).user.id);
+  const save = (revision, body) => owner('/my-farm', 'PATCH', { revision, ...body });
+  const { tasks } = await owner('/my-farm');
+  assert.deepEqual(tasks.map(row => row.date), ['2096-02-28','2096-02-29','2096-03-01','2096-03-02','2096-03-03']);
+  await save(2, { kind: 'tasks', action: 'toggle', id: tasks[1].id });
+  await save(3, { kind: 'tasks', action: 'remove', id: tasks[2].id });
+  const edited = await save(4, { ...crop, kind: 'crops', action: 'edit', harvest: '2096-03-11' });
+  assert.equal(edited.tasks.length, 4);
+  assert.equal(edited.tasks[1].date, '2096-02-29');
+  assert.equal(edited.tasks[3].date, '2096-03-11');
+  await save(5, { kind: 'crops', action: 'remove', id: 2 });
+  const history = (await owner('/my-farm')).tasks;
+  assert.equal(history.length, 1);
+  assert.equal(history[0].done, true);
+  assert.equal(history[0].crop, 'paddy');
+  assert.equal(history[0].date, '2096-02-29');
+});
+
+test('farm bell covers overdue through seven days, isolates users and clears completed work', async t => {
+  const { login } = await start(t);
+  const owner = await login(1);
+  const other = await login(2);
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+  const day = n => new Date(Date.parse(today) + n * 86400000).toISOString().slice(0, 10);
+  const save = (revision, body) => owner('/my-farm', 'PATCH', { revision, ...body });
+  await save(0, { kind: 'farm', action: 'save', name: 'Field', acres: 1 });
+  await save(1, { kind: 'crops', action: 'add', crop: 'cotton', sowing: today, harvest: day(28) });
+  await save(2, { kind: 'tasks', action: 'add', label: 'Repair pump', date: day(-1) });
+  await save(3, { kind: 'tasks', action: 'add', label: 'Call dealer', date: day(8) });
+  const rows = await owner('/notifications');
+  assert.deepEqual(rows.map(row => row.stage), ['overdue', 'today', 'upcoming']);
+  assert.equal(rows[2].date, day(7));
+  assert.deepEqual(await other('/notifications'), []);
+  await save(4, { kind: 'reminders', action: 'read', day: today });
+  assert.ok((await owner('/notifications')).every(row => row.readAt));
+  await save(5, { kind: 'tasks', action: 'toggle', id: rows[1].id });
+  assert.equal((await owner('/notifications')).length, 2);
+  await save(6, { kind: 'tasks', action: 'toggle', id: rows[1].id });
+  assert.equal((await owner('/notifications'))[1].readAt, null);
+});
+
 test('private farm records validate timelines, money and concurrent edits', async t => {
   const { login, client } = await start(t);
   await client()('/my-farm', 'GET', undefined, 401);
@@ -829,12 +875,13 @@ test('private farm records validate timelines, money and concurrent edits', asyn
   await save(2, { ...crop, crop: 'cotton' });
   await second('/my-farm', 'PATCH', { ...crop, action: 'add', revision: 1 }, 409);
   const task = await save(3, { kind: 'tasks', label: 'Inspect field', date: '2026-03-01' });
-  await save(4, { kind: 'tasks', id: task.tasks[0].id, action: 'toggle' });
+  const manual = task.tasks.find(row => row.label === 'Inspect field');
+  await save(4, { kind: 'tasks', id: manual.id, action: 'toggle' });
   const expense = { kind: 'ledger', type: 'expense', label: 'Seeds', date: '2026-02-01', amount: 100.55 };
   await save(5, { ...expense, amount: 0.001 }, 400);
   await save(5, expense);
   const farm = await second('/my-farm');
-  assert.equal(farm.tasks[0].done, true);
+  assert.equal(farm.tasks.find(row => row.id === manual.id).done, true);
   assert.equal(farm.ledger[0].paise, 10055);
   assert.equal(farm.crops.length, 2);
   assert.equal((await other('/my-farm')).revision, 0);

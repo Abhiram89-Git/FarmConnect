@@ -123,7 +123,7 @@ function AppLayout() {
         {user?.suspendedAt && !['/orders', '/dealer', '/tools', '/account', '/notifications'].includes(pathname)
           ? <Navigate to="/account" replace /> : <Routes>
           <Route path="/" element={<Home guides={guides} />} />
-          <Route path="/my-farm" element={user ? <MyFarm key={user.id} /> : <Account />} />
+          <Route path="/my-farm" element={user ? <MyFarm key={user.id} refreshBell={feed.refresh} /> : <Account />} />
           <Route path="/fertilizers" element={<Catalog cart={cart} />} />
           <Route path="/cart" element={<Cart cart={cart} />} />
           <Route path="/orders" element={<Orders />} />

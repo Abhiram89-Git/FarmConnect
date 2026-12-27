@@ -5,6 +5,7 @@ import { api, useFarm } from './Farm'
 import { locationLabel } from './placeNames'
 import { Failure, useAction } from './components/MarketPlace/shared'
 import { weatherAdvice } from './weatherAlerts'
+import { taskName, taskStatus } from './components/Home/FarmCalendar'
 
 export function useNotifications(userId) {
   const { weatherNotice } = useFarm()
@@ -41,9 +42,11 @@ export function useNotifications(userId) {
     }
   }, [userId, pathname, revision])
   const current = feed.userId === userId ? feed : {}
-  const orderUnread = current.rows?.filter(row => !row.readAt).length
-  const unread = weatherNotice && !weatherNotice.read ? (orderUnread || 0) + 1 : orderUnread
-  return { ...current, unread, orderUnread, refresh: () => setRevision(n => n + 1) }
+  const unreadRows = current.rows?.filter(row => !row.readAt)
+  const order = unreadRows?.find(row => row.audience !== 'farm')
+  const reminder = unreadRows?.find(row => row.audience === 'farm')
+  const unread = weatherNotice && !weatherNotice.read ? (unreadRows?.length || 0) + 1 : unreadRows?.length
+  return { ...current, unread, order, reminder, refresh: () => setRevision(n => n + 1) }
 }
 
 export function NotificationBell({ feed, title }) {
@@ -70,8 +73,13 @@ export function Notifications({ feed, title }) {
   }
   function markRead() {
     run(async () => {
-      if (feed.orderUnread) {
-        await api('/notifications/read', { method: 'PATCH', body: { through: feed.rows[0].id } })
+      if (feed.order) {
+        await api('/notifications/read', { method: 'PATCH', body: { through: feed.order.id } })
+        feed.refresh()
+      }
+      if (feed.reminder) {
+        const { revision, day } = feed.reminder
+        await api('/my-farm', { method: 'PATCH', body: { kind: 'reminders', action: 'read', revision, day } })
         feed.refresh()
       }
       if (weatherNotice) setWeatherNotice(current => current === weatherNotice ? { ...current, read: true } : current)
@@ -94,8 +102,13 @@ export function Notifications({ feed, title }) {
       <small>{!weatherNotice.read && `${t('Unread','படிக்காதது','చదవలేదు','अपठित')} · `}{weatherNotice.time.replace('T', ' ')}</small>
     </article>}
     {feed.rows?.map(row => {
-      const timestamp = <small>{!row.readAt && `${t('Unread','படிக்காதது','చదవలేదు','अपठित')} · `}{new Date(row.createdAt).toLocaleString(`${lang}-IN`)}</small>
       const className = `trade-panel notification-row${row.readAt ? '' : ' unread'}`
+      const unread = !row.readAt && `${t('Unread','படிக்காதது','చదవలేదు','अपठित')} · `
+      if (row.audience === 'farm') return <Link key={`farm-${row.id}`} className={className} to="/my-farm" state={{ farmDate: row.date }}>
+        <strong>{taskName(row, t)}</strong>
+        <small>{unread}{taskStatus(row.stage, t)} · {new Date(row.date).toLocaleDateString(`${lang}-IN`, { dateStyle: 'medium', timeZone: 'UTC' })}</small>
+      </Link>
+      const timestamp = <small>{unread}{new Date(row.createdAt).toLocaleString(`${lang}-IN`)}</small>
       if (row.audience === 'announcement') return <article key={row.id} className={className}>
         <strong>{t('FarmConnect announcement','FarmConnect அறிவிப்பு','FarmConnect ప్రకటన','FarmConnect घोषणा')}</strong>
         <p className="announcement-message">{row.announcement}</p>

@@ -768,8 +768,25 @@ or phone account has one private farm. Enter its name and area in acres,
 add crop cycles, and record dated activities and income or expenses in INR.
 The timeline measures elapsed calendar time in India between the two dates
 you enter, not observed plant health or a prediction. The balance is all
-recorded income minus expenses, not verified sales or payments. Activities
-are a checklist, not scheduled notifications.
+recorded income minus expenses, not verified sales or payments.
+
+**My crop calendar** automatically schedules five planning checks for each
+new crop cycle and for existing cycles that have not ended: sowing, soil
+moisture at 25%, fertilizer needs at 50%, irrigation and drainage at 75%,
+and harvest readiness. These are checkpoints, not recommended treatment
+dates. Verify field conditions, soil tests and local advice. Editing the
+dates moves pending checks; removing or replacing a crop keeps completed
+history and independently added activities. Select a day to see its work
+or add an activity. **All activities** restores the full list.
+
+The in-app bell shows incomplete work through seven days ahead, including
+today and overdue activities. Opening an alert selects its date. Marking
+it read is separate from completing it; it becomes unread again when due
+or overdue. The bell refreshes while the app is visible, not by push,
+SMS or email. Important current weather alerts for the selected location
+appear on today's calendar, not as predictions for later dates.
+Scheduling and read status reuse `farmData`; if My Farm is already deployed,
+no new SQL migration, scheduler or provider key is required.
 
 Weather uses the existing selected location. **Ask assistant** opens a
 crop-specific chat when AI is configured. Only sending a question starts

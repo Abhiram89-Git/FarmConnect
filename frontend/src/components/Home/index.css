@@ -18,6 +18,20 @@
 .farm-record { border-top: 1px solid var(--line); padding-top: 10px; }
 .farm-record > span { flex: 1 1 12rem; }
 .farm-record time { color: var(--muted); }
+.farm-calendar .trade-row h3 { flex: 1 1 5rem; text-align: center; }
+.farm-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; }
+.farm-month button {
+  min-width: 0; min-height: 48px; padding: 2px 0; border-radius: 9px; cursor: pointer;
+  font: inherit; color: inherit; background: var(--surface-soft); border: 1px solid var(--line);
+}
+.farm-month button[aria-current] { border: 2px solid var(--green); font-weight: 700; }
+.farm-month button:is(:hover, [aria-pressed="true"]) { outline: 2px solid var(--green); outline-offset: -2px; background: var(--surface); }
+.farm-month button[aria-pressed="true"] { box-shadow: inset 0 -5px var(--green); }
+.farm-month button span { display: flex; justify-content: center; gap: 2px; height: 10px; margin-top: 3px; }
+.farm-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3982cc; }
+.farm-dot.overdue { background: #e14b42; }
+.farm-dot.today { background: #d18a09; }
+.farm-dot.done { background: #149763; }
 
 .farm-finder {
   margin-bottom: 20px;

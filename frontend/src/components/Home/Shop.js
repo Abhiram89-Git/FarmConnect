@@ -45,8 +45,20 @@ function categories(t) {
 
 export function productMatches(products, query, t, area) {
   const labels = categories(t)
-  return products.filter(p => (!area.district || area.stock.includes(p.id)) && [...p.name, p.shop, `${p.kind}s`, labels[p.kind]]
-    .some(term => term.toLowerCase().includes(query.trim().toLowerCase())))
+  const words = query.toLowerCase().trim().split(/\s+/)
+  return products.filter(p => {
+    if (area.district && !area.stock.includes(p.id)) return false
+    const terms = [...p.name, p.shop, `${p.kind}s`, labels[p.kind], p.pack, p.pack.replace(/\s/g, '')].join(' ').toLowerCase()
+    return words.every(word => terms.includes(word))
+  })
+}
+
+function UnitPrice({ product }) {
+  const { lang } = useFarm()
+  const match = /^(\d+(?:\.\d+)?)\s*(kg|ml|L)$/.exec(product.pack)
+  if (!match || !Number(match[1])) return null
+  const amount = Number(match[1]) / (match[2] === 'ml' ? 1000 : 1)
+  return <small className="unit-price">{rupees(product.price / amount, lang)} / {match[2] === 'kg' ? 'kg' : 'L'}</small>
 }
 
 function suggestions(products, available, selected, cart, recent, saved, purchased) {
@@ -225,7 +237,16 @@ function Shop({ cart, owner }) {
   const [crop, setCrop] = useState('')
   const [shop, setShop] = useState('')
   const [priceOrder, setPriceOrder] = useState('')
+  const [budget, setBudget] = useState('')
   const [savedOnly, setSavedOnly] = useState(false)
+  function clearFilters() {
+    setSearch('')
+    setCategory('all')
+    setShop('')
+    setPriceOrder('')
+    setBudget('')
+    setSavedOnly(false)
+  }
   const storageKey = `farmShop:${owner}`
   const [preferences, setPreferences] = useState(() => readPreferences(storageKey))
   const { recent } = preferences
@@ -284,6 +305,7 @@ function Shop({ cart, owner }) {
   const shops = [...new Set(available.map(p => p.shop))]
   const currentShop = shops.includes(shop) ? shop : ''
   const matches = productMatches(available, search, t, area)
+    .filter(p => !budget || p.price <= Number(budget))
     .filter(p => !savedOnly || saved.includes(p.id))
     .filter(p => (!currentShop || p.shop === currentShop) && (category === 'all' || p.kind === category))
   if (priceOrder) matches.sort((a, b) => priceOrder === 'asc' ? a.price - b.price : b.price - a.price)
@@ -339,13 +361,18 @@ function Shop({ cart, owner }) {
         <div className="trade-stack">
           <div className="trade-row product-meta"><strong>{selected.shop} · {categories(t)[selected.kind]}</strong>{heart(selected)}</div>
           <h1>{t(...selected.name)}</h1>
-          <strong>{placeName(area.district, t) || t('Choose district','மாவட்டம் தேர்வு','జిల్లా ఎంచుకోండి','ज़िला चुनें')}</strong>
+          <strong className="pack-stock">{area.district
+            ? `${t('In stock','இருப்பில் உள்ளது','నిల్వ ఉంది','उपलब्ध')} · ${placeName(area.district, t)}`
+            : t('Choose district','மாவட்டம் தேர்வு','జిల్లా ఎంచుకోండి','ज़िला चुनें')}</strong>
           <div className="product-purchase">
             <div className="trade-row">
-              <div><strong>{rupees(selected.price, lang)}</strong> / {selected.pack}</div>
+              <div><strong>{rupees(selected.price, lang)}</strong> / {selected.pack}<UnitPrice product={selected} /></div>
               <Quantity cart={cart} product={selected} />
             </div>
             {quantity > 0 && <strong aria-live="polite">{t('Subtotal','துணை மொத்தம்','ఉప మొత్తం','उप-योग')}: {rupees(selected.price * quantity, lang)}</strong>}
+            {quantity > 0 && <Link className="trade-button trade-primary" to="/cart">
+              {t('Review cart','கூடையைப் பார்க்க','కార్ట్ సమీక్ష','कार्ट देखें')} →
+            </Link>}
           </div>
           <p>{description(selected, t)}</p>
           <small>{t('Check the crop, safety instructions and directions on the label before use.', 'பயன்படுத்தும் முன் பயிர், பாதுகாப்பு மற்றும் லேபிள் வழிமுறைகளைப் பார்க்கவும்.', 'వాడే ముందు లేబుల్‌లో పంట, భద్రత, సూచనలు చూడండి.', 'उपयोग से पहले लेबल पर फ़सल, सुरक्षा और निर्देश देखें।')}</small>
@@ -369,6 +396,7 @@ function Shop({ cart, owner }) {
     {products.rows && <strong role="status">{area.district
       ? `${placeName(area.district, t)} · ${t('Demo products available','மாதிரி பொருட்கள்','నమూనా ఉత్పత్తులు','डेमो उत्पाद')}: ${available.length}`
       : t('Choose a district to see local stock.', 'உள்ளூர் இருப்புக்கு மாவட்டம் தேர்வு செய்யவும்.', 'స్థానిక నిల్వ కోసం జిల్లా ఎంచుకోండి.', 'स्थानीय स्टॉक के लिए ज़िला चुनें।')}</strong>}
+    <div className="trade-panel trade-stack shop-controls">
     <VoiceSearch value={search} onChange={setSearch} label={t('Search products or shops','பொருள் அல்லது கடை தேடுக','ఉత్పత్తులు లేదా దుకాణాలు వెతకండి','उत्पाद या दुकान खोजें')}
       suggestions={matches.map(p => ({ label: t(...p.name), detail: p.shop }))} />
     <div className="trade-row">
@@ -391,29 +419,38 @@ function Shop({ cart, owner }) {
         <option value="asc">{t('Lowest price first','குறைந்த விலை முதலில்','తక్కువ ధర ముందు','पहले कम कीमत')}</option>
         <option value="desc">{t('Highest price first','அதிக விலை முதலில்','ఎక్కువ ధర ముందు','पहले अधिक कीमत')}</option>
       </select>
+      <label>{t('Max pack price (₹)','அதிகபட்ச பொட்டல விலை (₹)','గరిష్ఠ ప్యాక్ ధర (₹)','अधिकतम पैक मूल्य (₹)')}
+        <input type="number" min="0" inputMode="numeric" value={budget} onChange={e => setBudget(e.target.value)} />
+      </label>
+    </div>
+    <div className="trade-row">
+      {products.rows && <strong aria-live="polite">{t('Matching products','பொருத்தமான பொருட்கள்','సరిపోలే ఉత్పత్తులు','मिलते उत्पाद')}: {matches.length}</strong>}
+      {(search || savedOnly || currentShop || category !== 'all' || budget || priceOrder) &&
+        <button className="trade-button" onClick={clearFilters}>{t('Reset filters','வடிகட்டிகளை நீக்கு','ఫిల్టర్లు తొలగించండి','फ़िल्टर हटाएँ')}</button>}
+    </div>
     </div>
     {!products.rows && !products.error ? <LoadingProducts /> : <Results result={products}>{() => savedOnly && !guest && !accountSaved ? null : matches.length ? <div className="trade-grid">
       {matches.map(p => <article className="trade-panel product" key={p.id}>
         <Link className="product-link" to={productUrl(p.id)}>
           <Pack product={p} />
           <div className="product-copy">
-            <small>{p.shop}</small>
+            <small>{p.shop} · {categories(t)[p.kind]}</small>
             <h2>{t(...p.name)}</h2>
             <div className="product-spec"><span>{p.pack}</span>{t('Details','விவரம்','వివరాలు','विवरण')} →</div>
           </div>
         </Link>
         {heart(p)}
-        <div className="trade-row"><strong>{rupees(p.price, lang)}</strong><Quantity cart={cart} product={p} /></div>
+        <div className="trade-row"><div><strong>{rupees(p.price, lang)}</strong><UnitPrice product={p} /></div><Quantity cart={cart} product={p} /></div>
       </article>)}
     </div> : <div className="trade-panel empty-cart">
       <p role="status">{savedOnly && !saved.length
         ? t('Tap the heart on a product to save it here.', 'சேமிக்கப் பொருளின் இதயத்தைத் தொடவும்.', 'ఇక్కడ దాచడానికి గుండె గుర్తును నొక్కండి.', 'उत्पाद सहेजने के लिए दिल दबाएँ।')
         : t('No matching products. Try another search or filter.', 'பொருட்கள் இல்லை. வேறு தேடலை முயலவும்.', 'ఉత్పత్తులు లేవు. మరోసారి వెతకండి.', 'कोई उत्पाद नहीं मिला। फ़िल्टर बदलें।')}</p>
-      <button className="trade-button" onClick={() => { setSavedOnly(false); setSearch(''); setShop(''); setCategory('all') }}>
+      <button className="trade-button" onClick={clearFilters}>
         {t('All products','அனைத்து பொருட்கள்','అన్ని ఉత్పత్తులు','सभी उत्पाद')}
       </button>
     </div>}</Results>}
-    {!search && !savedOnly && !currentShop && category === 'all' && <>
+    {!search && !savedOnly && !currentShop && !budget && category === 'all' && <>
       {shelf(t('Recently viewed','சமீபத்தில் பார்த்தவை','ఇటీవల చూసినవి','हाल ही में देखे गए'), viewed)}
       {recommendations}
     </>}
@@ -432,6 +469,24 @@ function Payment() {
   return <strong>{t('Cash on delivery · Test only','பொருள் பெறும்போது பணம் · மாதிரி','క్యాష్ ఆన్ డెలివరీ · నమూనా','डिलीवरी पर नकद · केवल परीक्षण')}</strong>
 }
 
+function DeliveryFields({ busy, error, place }) {
+  const { t } = useFarm()
+  const [pin, setPin] = useState('')
+  const [address, setAddress] = useState('')
+  const validPin = /^[1-9]\d{5}$/.test(pin)
+  return <form className="trade-stack" onSubmit={place}>
+    <label>{t('Delivery address','விநியோக முகவரி','డెలివరీ చిరునామా','डिलीवरी पता')}
+      <textarea autoComplete="off" name="address" maxLength={240} value={address} onChange={e => setAddress(e.target.value)} required /></label>
+    <label>{t('PIN code','அஞ்சல் குறியீடு','పిన్ కోడ్','पिन कोड')}
+      <input name="pin" autoComplete="off" inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" aria-describedby="pin-hint"
+        value={pin} onChange={e => setPin(e.target.value)} aria-invalid={!!pin && !validPin} required /></label>
+    <small id="pin-hint">{t('Use a six-digit test PIN starting with 1–9.', '1–9 இல் தொடங்கும் ஆறு இலக்க மாதிரி அஞ்சல் குறியீட்டை உள்ளிடவும்.', '1–9తో మొదలయ్యే ఆరు అంకెల నమూనా పిన్ నమోదు చేయండి.', '1–9 से शुरू होने वाला छह अंकों का टेस्ट पिन डालें।')}</small>
+    <Payment />
+    <Failure error={error} />
+    <button className="trade-button trade-primary" disabled={busy || !validPin || !address.trim()}>{t('Place test order','மாதிரி ஆர்டர் செய்','నమూనా ఆర్డర్ చేయండి','टेस्ट ऑर्डर करें')}</button>
+  </form>
+}
+
 export function Cart({ cart }) {
   const { user, t, lang, area } = useFarm()
   const navigate = useNavigate()
@@ -442,7 +497,6 @@ export function Cart({ cart }) {
   const unavailable = area.district ? items.filter(p => !area.stock.includes(p.id)) : []
   const canDeliver = area.district && items.length > 0 && !unavailable.length
   const summary = t('Order summary','ஆர்டர் சுருக்கம்','ఆర్డర్ సారాంశం','ऑर्डर का सारांश')
-  const pinHint = t('Use a six-digit test PIN starting with 1–9.', '1–9 இல் தொடங்கும் ஆறு இலக்க மாதிரி அஞ்சல் குறியீட்டை உள்ளிடவும்.', '1–9తో మొదలయ్యే ఆరు అంకెల నమూనా పిన్ నమోదు చేయండి.', '1–9 से शुरू होने वाला छह अंकों का टेस्ट पिन डालें।')
   function place(event) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
@@ -471,7 +525,9 @@ export function Cart({ cart }) {
         {items.length > 1 && <a className="trade-button cart-jump" href="#cart-summary">{summary} · {rupees(total, lang)} ↓</a>}
         {items.map(p => <article key={p.id} className="trade-panel cart-line">
           <Pack product={p} />
-          <div><strong>{t(...p.name)}</strong><br /><small>{p.shop} · {p.pack}</small></div>
+          <div>{unavailable.includes(p) ? <strong>{t(...p.name)}</strong>
+            : <Link to={`/fertilizers?product=${p.id}`}><strong>{t(...p.name)}</strong></Link>}
+            <br /><small>{p.shop} · {p.pack}</small></div>
           <button className="trade-button remove-item" disabled={busy} onClick={() => cart.change(p.id, 0)}
             aria-label={`${t('Remove','நீக்கு','తొలగించు','हटाएँ')} ${t(...p.name)}`}><Trash2 size={18} /></button>
           <div className="trade-row">
@@ -487,19 +543,14 @@ export function Cart({ cart }) {
         <section className="trade-panel trade-stack cart-summary" id="cart-summary" tabIndex={-1}>
         <h2>{summary}</h2>
         <strong>{t('Items','பொருட்கள்','వస్తువులు','वस्तुएँ')}: {cart.count} {area.district && `· ${placeName(area.district, t)}, ${placeName(area.state, t)}`}</strong>
+        <ul className="cart-breakdown">{items.map(p => <li key={p.id}>
+          <span>{t(...p.name)} × {p.quantity}</span><b>{rupees(p.price * p.quantity, lang)}</b>
+        </li>)}</ul>
         <strong className="cart-total" aria-live="polite">{t('Total','மொத்தம்','మొత్తం','कुल')}: {rupees(total, lang)}</strong>
         {!area.district ? <p role="status">{t('Choose a district to see local stock.', 'உள்ளூர் இருப்புக்கு மாவட்டம் தேர்வு செய்யவும்.', 'స్థానిక నిల్వ కోసం జిల్లా ఎంచుకోండి.', 'स्थानीय स्टॉक के लिए ज़िला चुनें।')}</p>
           : unavailable.length > 0 && <p role="status">{t('Change district or remove:', 'மாவட்டத்தை மாற்றவும் அல்லது இவற்றை நீக்கவும்:', 'జిల్లా మార్చండి లేదా తొలగించండి:', 'ज़िला बदलें या हटाएँ:')} {unavailable.map(p => t(...p.name)).join(', ')}</p>}
-        {!user ? <Login next="cart" /> : canDeliver && <form className="trade-stack" onSubmit={place}>
-          <label>{t('Delivery address','விநியோக முகவரி','డెలివరీ చిరునామా','डिलीवरी पता')}
-            <textarea autoComplete="off" name="address" maxLength={240} required /></label>
-          <label>{t('PIN code','அஞ்சல் குறியீடு','పిన్ కోడ్','पिन कोड')}
-            <input name="pin" autoComplete="off" inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" aria-describedby="pin-hint" required /></label>
-          <small id="pin-hint">{pinHint}</small>
-          <Payment />
-          <Failure error={error} />
-          <button className="trade-button trade-primary" disabled={busy}>{t('Place test order','மாதிரி ஆர்டர் செய்','నమూనా ఆర్డర్ చేయండి','टेस्ट ऑर्डर करें')}</button>
-        </form>}
+        {!user ? <Login next="cart" /> : canDeliver && <DeliveryFields key={`${user.id}:${area.state}:${area.district}`}
+          busy={busy} error={error} place={place} />}
         </section>
       </div>}</Results>}
   </div>

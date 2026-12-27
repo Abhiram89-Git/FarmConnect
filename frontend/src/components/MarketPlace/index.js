@@ -138,10 +138,11 @@ function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
   </form>
 }
 
-function Listing({ item, onRemoved, renderBooking, machines }) {
+function Listing({ item, onRemoved, renderBooking, machines, offers }) {
   const { user, lang, t } = useFarm()
   const { busy, error, run } = useAction()
   const [contact, setContact] = useState(null)
+  const [showProfile, setShowProfile] = useState(false)
   const crop = item.kind === 'crop'
   const Icon = crop ? Wheat : Tractor
   const unit = crop ? item.unit : serviceUnit(item.unit, t)
@@ -153,7 +154,7 @@ function Listing({ item, onRemoved, renderBooking, machines }) {
       onRemoved()
     })
   }
-  return <article className={`trade-panel trade-card${crop ? '' : ' service-card'}`}>
+  return <article id={`offer-${item.id}`} tabIndex={-1} className={`trade-panel trade-card offer-card${crop ? '' : ' service-card'}`}>
     {crop && <figure className="crop-picture">
       {item.hasPhoto ? <img loading="lazy" alt={item.title} src={`/api/listings/${item.id}/photo`} />
         : <CropPicture crop={item.crop} name={item.title} />}
@@ -171,9 +172,22 @@ function Listing({ item, onRemoved, renderBooking, machines }) {
       <h3>{item.title}</h3>
     </div>
     <div className="listing-owner trade-muted">
-      {!!item.hasOwnerPhoto && <img className="profile-photo" loading="lazy" width="40" height="40" alt="" src={`/api/listings/${item.id}/owner-photo`} />}
-      <span><MapPin size={16} aria-hidden="true" /> {placeName(item.district, t)}, {placeName(item.state, t)} · {item.ownerName}</span>
+      {item.hasOwnerPhoto ? <img className="profile-photo" loading="lazy" width="40" height="40" alt="" src={`/api/listings/${item.id}/owner-photo`} />
+        : <span aria-hidden="true" className="owner-initial">{Array.from(item.ownerName || '')[0]}</span>}
+      <div><strong>{item.ownerName}</strong>
+        <small><MapPin size={14} aria-hidden="true" /> {[item.district, item.state].filter(Boolean).map(value => placeName(value, t)).join(', ')}</small>
+      </div>
     </div>
+    <details className="offer-profile" onToggle={e => setShowProfile(e.currentTarget.open)}>
+      <summary>{crop ? t('Seller profile','விற்பனையாளர் விவரம்','విక్రేత వివరాలు','विक्रेता प्रोफ़ाइल')
+        : t('Operator profile','இயக்குநர் விவரம்','ఆపరేటర్ వివరాలు','चालक प्रोफ़ाइल')}</summary>
+      <p>{t('Member listing · Confirm availability and terms directly.','உறுப்பினர் பதிவு · இருப்பையும் விதிகளையும் நேரடியாக உறுதிசெய்க.',
+        'సభ్యుని ప్రకటన · లభ్యత, నిబంధనలు నేరుగా నిర్ధారించండి.','सदस्य का विज्ञापन · उपलब्धता और शर्तों की सीधे पुष्टि करें।')}</p>
+      <strong>{t('Offers in these results','இந்த முடிவுகளில் பதிவுகள்','ఈ ఫలితాల్లో ప్రకటనలు','इन नतीजों में ऑफ़र')}: {offers.length}</strong>
+      {showProfile && offers.filter(row => row.id !== item.id).map(row => <a key={row.id} href={`#offer-${row.id}`}>
+        {row.title} · {rupees(row.price, lang)} / {crop ? row.unit : serviceUnit(row.unit, t)}
+      </a>)}
+    </details>
     {item.description && <p>{item.description}</p>}
     <div className="trade-row trade-price">
       <strong>{rupees(item.price, lang)} / {unit}</strong>
@@ -268,9 +282,17 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
   const [tool, setTool] = useState('')
   const [unit, setUnit] = useState('')
   const [selectedCrop, setSelectedCrop] = useState('')
+  const [photoOnly, setPhotoOnly] = useState(false)
+  const [sort, setSort] = useState('')
   const matching = (result.rows || []).filter(row => (!mine || row.ownerId === user?.id) &&
-    (!selectedCrop || row.crop === selectedCrop) && (!unit || row.unit === unit))
-  const items = tool ? matching.filter(row => row.machine === tool) : matching
+    (!photoOnly || row.hasPhoto) && (!selectedCrop || row.crop === selectedCrop) && (!unit || row.unit === unit))
+  const items = matching.filter(row => !tool || row.machine === tool)
+  if (sort) items.sort((a, b) => a.unit.localeCompare(b.unit) || (sort === 'asc' ? a.price - b.price : b.price - a.price))
+  const offers = new Map()
+  for (const item of items) {
+    if (!offers.has(item.ownerId)) offers.set(item.ownerId, [])
+    offers.get(item.ownerId).push(item)
+  }
   const crop = kind === 'crop'
   const createLabel = crop ? t('Sell a crop', 'பயிர் விற்க', 'పంట అమ్మండి', 'फ़सल बेचें')
     : t('Offer a service', 'சேவை வழங்கு', 'సేవ అందించండి', 'सेवा दें')
@@ -282,6 +304,8 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
     setState('')
     setDistrict('')
     setMine(false)
+    setPhotoOnly(false)
+    setSort('')
   }
   function reload(message) {
     setNotice(message)
@@ -329,6 +353,15 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
       </div>
       {!crop && <ToolBrowser machines={machines} listings={result.rows && matching} tool={tool} setTool={setTool} unit={unit} setUnit={setUnit} />}
       <div className="trade-row">
+        <label className="trade-check"><input type="checkbox" checked={photoOnly} onChange={e => setPhotoOnly(e.target.checked)} />
+          {t('With uploaded photos','பதிவேற்றிய படங்களுடன்','అప్‌లోడ్ చేసిన ఫోటోలతో','अपलोड की गई फ़ोटो सहित')}
+        </label>
+        <select className="trade-button" aria-label={t('Sort listings','பதிவுகளை வரிசைப்படுத்து','ప్రకటనల క్రమం','विज्ञापन क्रम')}
+          value={sort} onChange={e => setSort(e.target.value)}>
+          <option value="">{t('Newest first','புதியவை முதலில்','కొత్తవి ముందు','नए पहले')}</option>
+          <option value="asc">{t('By unit · lowest price','அலகு வாரியாக · குறைந்த விலை','యూనిట్ వారీగా · తక్కువ ధర','इकाई अनुसार · कम कीमत')}</option>
+          <option value="desc">{t('By unit · highest price','அலகு வாரியாக · அதிக விலை','యూనిట్ వారీగా · ఎక్కువ ధర','इकाई अनुसार · अधिक कीमत')}</option>
+        </select>
         {user && <label className="trade-check"><input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} />
           {t('My listings only', 'என் விளம்பரங்கள் மட்டும்', 'నా ప్రకటనలు మాత్రమే', 'केवल मेरे विज्ञापन')}
         </label>}
@@ -340,8 +373,9 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
     {notice && <strong role="status">{notice === 'added'
       ? t('Listing published.', 'விளம்பரம் வெளியிடப்பட்டது.', 'ప్రకటన ప్రచురించబడింది.', 'विज्ञापन प्रकाशित हुआ।')
       : t('Listing deactivated.', 'விளம்பரம் நிறுத்தப்பட்டது.', 'ప్రకటన నిలిపివేయబడింది.', 'विज्ञापन हटा दिया गया।')}</strong>}
-    {!crop && result.rows && <div className="trade-row service-count" role="status">
-      <strong>{t('Matching services','பொருந்தும் சேவைகள்','సరిపోలే సేవలు','मेल खाती सेवाएँ')}: {items.length}</strong>
+    {result.rows && <div className="trade-row service-count" role="status">
+      <strong>{crop ? t('Matching crops','பொருத்தமான பயிர்கள்','సరిపోలే పంటలు','मिलती फ़सलें')
+        : t('Matching services','பொருந்தும் சேவைகள்','సరిపోలే సేవలు','मेल खाती सेवाएँ')}: {items.length}</strong>
       {tool && <button className="trade-button" onClick={() => setTool('')}>
         {t('Remove filter','வடிகட்டியை நீக்கு','ఫిల్టర్ తొలగించండి','फ़िल्टर हटाएँ')}: {machines[tool]} ×
       </button>}
@@ -355,7 +389,7 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
           'दूसरा यंत्र, दर या ज़िला चुनें या फ़िल्टर हटाएँ।')}</p>
       </div>
       return items.length ? <div className="trade-grid">
-        {items.map(item => <Listing key={item.id} item={item} machines={machines} renderBooking={renderBooking} onRemoved={() => {
+        {items.map(item => <Listing key={item.id} item={item} offers={offers.get(item.ownerId)} machines={machines} renderBooking={renderBooking} onRemoved={() => {
           reload('removed')
           onRemoved?.()
         }} />)}

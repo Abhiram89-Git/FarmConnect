@@ -27,6 +27,7 @@ function BookingForm({ item, refresh }) {
   const valid = Number.isSafeInteger(charge) && charge >= 50 && hundredths / 100 === Number(amount)
   const { busy, error, run } = useAction()
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' })
+  const tomorrow = new Date(Date.parse(today) + 86400000).toISOString().slice(0, 10)
   function submit(event) {
     event.preventDefault()
     run(async () => {
@@ -51,7 +52,9 @@ function BookingForm({ item, refresh }) {
       <label>{hourly ? t('Hours needed','தேவையான மணிநேரம்','అవసరమైన గంటలు','आवश्यक घंटे') : t('Area in acres', 'பரப்பு (ஏக்கர்)', 'విస్తీర్ణం (ఎకరాలు)', 'क्षेत्रफल (एकड़)')}
         <input type="number" inputMode="decimal" min="0.01" step="0.01" required value={amount} onChange={e => setAmount(e.target.value)} />
       </label>
-      {valid ? <output><strong>{t('Total','மொத்தம்','మొత్తం','कुल')}: {rupees(Math.round(charge / 100) / 100, lang)}</strong></output>
+      {valid ? <output><small>{rupees(item.price, lang)} × {amount} {hourly
+        ? t('hours','மணி','గంటలు','घंटे') : t('acres','ஏக்கர்','ఎకరాలు','एकड़')}</small><br />
+        <strong>{t('Total','மொத்தம்','మొత్తం','कुल')}: {rupees(Math.round(charge / 100) / 100, lang)}</strong></output>
         : amount && <small role="alert">{t('Check the quantity (up to two decimals).','அளவைச் சரிபார்க்கவும் (இரு தசமங்கள் வரை).','పరిమాణం సరిచూడండి (రెండు దశాంశాల వరకు).','मात्रा जाँचें (दो दशमलव तक)।')}</small>}
       <label>{t('Farm location or village', 'வயல் இடம் அல்லது கிராமம்', 'పొలం ప్రదేశం లేదా గ్రామం', 'खेत का स्थान या गाँव')}
         <input required maxLength={240} value={location} onChange={e => setLocation(e.target.value)} />
@@ -59,9 +62,14 @@ function BookingForm({ item, refresh }) {
       <label>{t('Preferred date', 'விரும்பும் தேதி', 'కావలసిన తేదీ', 'पसंदीदा तारीख')}
         <input type="date" required min={today} value={startDate} onChange={e => setStart(e.target.value)} />
       </label>
+      <div className="trade-row">
+        {[[today, t('Today','இன்று','నేడు','आज')], [tomorrow, t('Tomorrow','நாளை','రేపు','कल')]].map(([date, label]) =>
+          <button key={date} type="button" aria-pressed={startDate === date} className={`trade-button ${startDate === date ? 'trade-primary' : ''}`}
+            onClick={() => setStart(date)}>{label}</button>)}
+      </div>
       <small>{t('The operator sees your farm location. After approval, call to agree on a time.', 'இயக்குநர் வயல் இடத்தைப் பார்ப்பார். ஒப்புதலுக்குப் பின் அழைத்து நேரம் முடிவு செய்யவும்.', 'ఆపరేటర్‌కు పొలం ప్రదేశం కనిపిస్తుంది. ఆమోదం తర్వాత కాల్ చేసి సమయం నిర్ణయించండి.', 'चालक को खेत का स्थान दिखेगा। मंज़ूरी के बाद फ़ोन पर समय तय करें।')}</small>
       <Failure error={error} />
-      <button disabled={busy || !valid || !location.trim()} className="trade-button trade-primary">
+      <button disabled={busy || !valid || !location.trim() || startDate < today} className="trade-button trade-primary">
         {t('Send request', 'கோரிக்கையை அனுப்பு', 'అభ్యర్థన పంపండి', 'अनुरोध भेजें')}
       </button>
     </form>}

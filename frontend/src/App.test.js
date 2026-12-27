@@ -1151,6 +1151,12 @@ test('pack price sorting respects the selected shop and restores catalogue order
   expect(names()).toEqual(['Pack 210', 'Pack 180', 'Pack 90']);
   fireEvent.change(sort, { target: { value: '' } });
   expect(names()).toEqual(['Pack 180', 'Pack 90', 'Pack 210']);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '5kg demo' } });
+  fireEvent.change(screen.getByLabelText(/Max pack price/), { target: { value: '90' } });
+  expect(names()).toEqual(['Pack 90']);
+  expect(screen.getByText('₹18 / kg')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+  expect(names()).toHaveLength(4);
 });
 
 test('suggestions rank purchase and favourite categories and exclude cart and out-of-district items', async () => {
@@ -1258,6 +1264,9 @@ test('shop suggestions lead to cart, test checkout and order history', async () 
   expect(screen.queryByText('Place test order')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Farm location'), { target: { value: '0' } });
   fireEvent.change(await screen.findByLabelText('Delivery address'), { target: { value: order.address } });
+  fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '036001' } });
+  expect(screen.getByRole('button', { name: 'Place test order' })).toBeDisabled();
+  expect(screen.getByText('Neem oil × 2')).toBeVisible();
   fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: order.pin } });
   fireEvent.click(screen.getByRole('button', { name: 'Place test order' }));
   expect(await screen.findByText('Test order saved')).toBeInTheDocument();
@@ -1308,6 +1317,10 @@ test('tool and rate filters narrow service counts and prices together', async ()
   });
   render(<App />);
   await screen.findByText('Matching services: 3');
+  fireEvent.click(screen.getByLabelText('With uploaded photos'));
+  expect(screen.getByText('Matching services: 1')).toBeVisible();
+  expect(screen.queryByText('Hourly tractor')).toBeNull();
+  fireEvent.click(screen.getByLabelText('With uploaded photos'));
   fireEvent.click(screen.getByRole('button', { name: 'Per acre' }));
   const tractor = screen.getByRole('button', { name: /Tractor cultivation/ });
   expect(tractor).toHaveTextContent('Tractor cultivation (1)');
@@ -1377,6 +1390,11 @@ test.each([['acre', 'Area in acres', 'acres'], ['hour', 'Hours needed', 'hours']
   fireEvent.change(screen.getByLabelText(label), { target: { value: '1.25' } });
   expect(screen.getByText('Total: ₹1,000.03')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Farm location or village'), { target: { value: 'East field' } });
+  expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
+  const date = screen.getByLabelText('Preferred date');
+  expect(Date.parse(date.value) - Date.parse(date.min)).toBe(86400000);
+  expect(requests).toHaveLength(0);
   fireEvent.change(screen.getByLabelText('Preferred date'), { target: { value: '2099-04-03' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
   expect(await screen.findByText(/Waiting for operator approval/)).toBeInTheDocument();
@@ -1559,6 +1577,31 @@ test('crop picker separates seller photos from illustrations and filters active 
   fireEvent.click(screen.getByRole('button', { name: 'Chilli' }));
   expect(screen.queryByAltText('White cotton')).toBeNull();
   expect(screen.getByRole('img', { name: 'Fresh chillies' })).toBeInTheDocument();
+});
+
+test('market profiles link only the same owner’s matching listings and prices sort within units', async () => {
+  window.history.replaceState({}, '', '/marketplace');
+  const crop = { kind: 'crop', ownerName: 'Grower', ownerId: 3, quantity: '20', unit: 'kg', crop: 'onion' };
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/prices/states') return json({ states: [] });
+    if (url.startsWith('/api/listings?')) return json([
+      { ...crop, id: 3, title: 'Big onions', price: 40 },
+      { ...crop, id: 2, title: 'Onion bag', price: 80, unit: 'bag' },
+      { ...crop, id: 1, title: 'Small onions', price: 25, ownerId: 4 }
+    ]);
+    throw new Error(url);
+  });
+  render(<App />);
+  await screen.findByText('Big onions');
+  fireEvent.change(screen.getByLabelText('Sort listings'), { target: { value: 'asc' } });
+  const cards = screen.getAllByRole('article');
+  expect(cards.map(card => within(card).getByRole('heading').textContent)).toEqual(['Onion bag', 'Small onions', 'Big onions']);
+  fireEvent.click(within(cards[0]).getByText('Seller profile'));
+  expect(await within(cards[0]).findByRole('link', { name: /Big onions/ })).toHaveAttribute('href', '#offer-3');
+  expect(within(cards[0]).queryByRole('link', { name: /Small onions/ })).toBeNull();
+  expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/contact'))).toBe(false);
 });
 
 test('marketplace uses stored listings and exposes seller contact on request', async () => {

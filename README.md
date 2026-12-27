@@ -61,9 +61,13 @@ can sign in to test accounts. Local mode refuses production startup.
    Photos show related plants or materials,
    not actual merchandise. Use the bin button to remove a whole cart line.
    Use the Demo shop shortcut to skip the crop guide. Filter demo products
-   by shop or category, and sort by pack price. The cart shows pack price
+   by shop, category or maximum pack price. Search can combine shop, product
+   and pack size (for example, `Green Acre 5kg`). Compare prices per kg or
+   litre on cards and product pages. Sort and budget use the full pack price.
+   The cart shows pack price
    times quantity and lists products unavailable in the chosen district.
-   On mobile, use Order summary to skip multiple cart lines.
+   On mobile, use Order summary to skip multiple cart lines. Review each line
+   total and enter a fictional address and a valid six-digit test PIN to enable submission.
    Sign in to save a cash-on-delivery test order. Use fictional addresses
    only. The cart stays in the current browser tab; order history is stored
    per account in the selected database (`demo_orders`). No payment, delivery or real sale
@@ -121,6 +125,11 @@ can sign in to test accounts. Local mode refuses production startup.
    [trencher](https://agritech.tnau.ac.in/agricultural_engineering/agriengg_fmp_tillage_tdtrencher.html),
    [dryland weeder](https://agritech.tnau.ac.in/agricultural_engineering/agriengg_fmp_weeding_interculture_dryland_weeder.html),
    [iron plough](https://agritech.tnau.ac.in/agricultural_engineering/agriengg_fmp_tillage_ironplough.html).
+   In Market and Tools, filter for uploaded listing photos or sort by price
+   within each unit. Seller and operator profiles link to the same member's
+   other offers in the current results. These are not verification badges.
+   Use Today or Tomorrow (India time) or choose another preferred service
+   date. Selecting a date does not submit a request or guarantee availability.
    Under Market, select a crop type and enter the crop or variety
    name. Choose **Other crops** for produce outside the list. An optional
    public photo (JPEG, PNG or WebP up to 15 MB) is resized, stripped of

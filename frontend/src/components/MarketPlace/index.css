@@ -261,6 +261,41 @@ body.dark-mode .trade input {
   align-items: center;
   gap: 10px;
 }
+.listing-owner strong, .listing-owner small { display: block; }
+.listing-owner strong { color: var(--ink); }
+.listing-owner svg { vertical-align: middle; }
+.owner-initial {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #17382b;
+  font-weight: 750;
+}
+.offer-card:target { outline: 2px solid var(--green); }
+.offer-card .trade-price {
+  border: 0;
+  background: var(--surface-soft);
+  color: var(--green);
+  border-radius: 12px;
+  padding: 12px;
+}
+.offer-profile {
+  font-size: .92rem;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.offer-profile summary, .offer-profile a {
+  cursor: pointer;
+  padding-block: 12px;
+  color: var(--green);
+  font-weight: 650;
+}
+.offer-profile a { display: block; border-top: 1px solid var(--line); }
+.offer-profile strong { display: block; margin: 10px 0; }
 
 .trade-price {
   margin-top: auto;

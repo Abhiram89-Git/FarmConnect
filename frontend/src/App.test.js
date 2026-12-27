@@ -1401,6 +1401,43 @@ test('guest operator registration returns to the service form after sign-in', as
   expect(screen.getByText('Operator checklist')).toBeInTheDocument();
 });
 
+test('mandi trends compare exact days and grades and convert kg to quintals', async () => {
+  window.history.replaceState({}, '', '/marketplace');
+  const item = { district: 'Salem', commodity: 'Cotton', variety: 'Local', grade: 'A', modal: 2400, market: 'Town', date: '2026-02-01' };
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ mode: 'local', user: { id: 2, state: 'Tamil Nadu', district: 'Salem' } });
+    if (url.startsWith('/api/listings?') || url === '/api/notifications') return json([]);
+    if (url === '/api/price-watches') return json({ revision: 0, watches: [] });
+    if (url === '/api/prices/states') return json({ states: ['Tamil Nadu'], configured: true });
+    if (url.startsWith('/api/prices/history?')) return json({ today: item.date, points: [
+      { date: '2026-01-03', modal: 1200 }, { date: '2026-01-25', modal: 2000 }, item
+    ] });
+    if (url === '/api/prices?state=Tamil+Nadu') return json({ records: [
+      item, { ...item, market: 'West', district: 'Erode', modal: 2650 },
+      { ...item, grade: 'B', modal: 9000 }, { ...item, date: '2026-01-31', modal: 8000 }
+    ] });
+    throw new Error(url);
+  });
+  const scroll = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = jest.fn();
+  try {
+    render(<App />);
+    fireEvent.click((await screen.findAllByText('Trends & value'))[0]);
+    expect(await screen.findByText('↑ +20.0%')).toBeVisible();
+    expect(screen.getByText('₹2,650 / 100 kg')).toBeVisible();
+    expect(screen.queryByText('₹9,000 / 100 kg')).not.toBeInTheDocument();
+    expect(screen.queryByText('₹8,000 / 100 kg')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Harvest weight (kg)'), { target: { value: '250' } });
+    expect(screen.getByText('Estimated value before costs: ₹6,000')).toBeVisible();
+    fireEvent.click(screen.getByText('30 days'));
+    expect(screen.getByText(/Both endpoint dates/)).toBeVisible();
+    expect(screen.queryByText('↑ +20.0%')).not.toBeInTheDocument();
+  } finally {
+    Element.prototype.scrollIntoView = scroll;
+  }
+});
+
 test('mandi starts statewide even when the saved district has reports', async () => {
   window.history.replaceState({}, '', '/marketplace');
   global.fetch.mockImplementation(async url => {

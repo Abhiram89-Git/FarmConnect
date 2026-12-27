@@ -7,6 +7,7 @@ import { chatTopics, matchingTopics } from './chatTopics'
 import { commodityCrop, cropNames, CropPicture } from '../MarketPlace/CropPicker'
 import { currentAlerts, farmAlerts, weatherAdvice } from '../../weatherAlerts'
 import { locationLabel, placeName } from '../../placeNames'
+import PriceTrends from './PriceTrends'
 
 function useRequest() {
   const [state, setState] = useState({})
@@ -164,7 +165,8 @@ export function Weather() {
 }
 
 export function Prices() {
-  const { t, lang, area, areas } = useFarm()
+  const { t, lang, area, areas, user } = useFarm()
+  const [quote, setQuote] = useState(null)
   const { data: index, run: loadStates, ...indexStatus } = useRequest()
   const { data, run, ...status } = useRequest()
   const [state, setState] = useState('')
@@ -176,6 +178,7 @@ export function Prices() {
   useEffect(() => { loadStates(() => api('/prices/states')) }, [loadStates])
   useEffect(() => {
     if (!index) return
+    setQuote(null)
     const match = index.states.find(name => name.toLowerCase() === area.state.toLowerCase()) || ''
     setState(match)
     setPreferredDistrict(area.district)
@@ -213,6 +216,7 @@ export function Prices() {
     commodity: t('Commodity', 'விளைபொருள்', 'పంట', 'उपज')
   }
   function chooseState(value) {
+    setQuote(null)
     setPreferredDistrict('')
     setState(value)
     setDistrict('')
@@ -222,6 +226,7 @@ export function Prices() {
     run(() => api(`/prices?${new URLSearchParams({ state: value })}`))
   }
   function refresh() {
+    setQuote(null)
     if (!index || indexStatus.error || index.configured === false || !state) return loadStates(() => api('/prices/states'))
     run(() => api(`/prices?${new URLSearchParams({ state })}`))
   }
@@ -244,7 +249,7 @@ export function Prices() {
       ? t('No local reports. Showing other districts in this state.', 'உள்ளூர் தகவல் இல்லை. பிற மாவட்ட விலைகள்.', 'స్థానిక సమాచారం లేదు. ఇతర జిల్లాల ధరలు.', 'स्थानीय रिपोर्ट नहीं है। राज्य के अन्य ज़िलों के भाव दिखाए गए हैं।')
       : t('No reports for this state. Choose another state.', 'இந்த மாநிலத்திற்கு தகவல் இல்லை. வேறு மாநிலம் தேர்வு செய்யவும்.', 'ఈ రాష్ట్రానికి సమాచారం లేదు. మరో రాష్ట్రం ఎంచుకోండి.', 'इस राज्य की रिपोर्ट नहीं है। दूसरा राज्य चुनें।')}</p>}
     <p>{t('Modal (typical) price per quintal (100 kg). Daily reports, not real-time trading prices. Check each report date.', 'குவிண்டாலுக்கு (100 கிலோ) பொதுவான விலை. தினசரி பதிவுகள்; நேரடி வர்த்தக விலைகள் அல்ல. தேதியைச் சரிபார்க்கவும்.', 'క్వింటాల్‌కు (100 కిలోలు) సాధారణ ధర. రోజువారీ నివేదికలు, రియల్‌టైమ్ ట్రేడింగ్ ధరలు కావు. నివేదిక తేదీని చూడండి.', 'प्रति क्विंटल (100 किलो) सामान्य भाव। दैनिक रिपोर्ट, रियल-टाइम व्यापार भाव नहीं। रिपोर्ट की तारीख जाँचें।')}</p>
-    <form className="farm-row" onSubmit={e => e.preventDefault()} onChange={() => setLimit(12)}>
+    <form className="farm-row" onSubmit={e => e.preventDefault()} onChange={() => { setLimit(12); setQuote(null) }}>
       <label>{fields.state}<select value={state} disabled={!index || index.configured === false || status.busy} onChange={e => chooseState(e.target.value)}>
         <option value="" disabled>{t('Select state', 'மாநிலம் தேர்வு', 'రాష్ట్రం ఎంచుకోండి', 'राज्य चुनें')}</option>
         {index?.states.map(name => <option key={name} value={name}>{placeName(name, t)}</option>)}
@@ -276,6 +281,8 @@ export function Prices() {
     </details>}
     {(indexStatus.error || status.error) && <button onClick={refresh}>{t('Retry', 'மீண்டும் முயலவும்', 'మళ్లీ ప్రయత్నించండి', 'फिर कोशिश करें')}</button>}
     {data?.limited && <p>{t('Only part of the state report is available.', 'சில பதிவுகள் மட்டுமே உள்ளன.', 'కొన్ని నివేదికలు మాత్రమే అందుబాటులో ఉన్నాయి.', 'कुछ ही रिपोर्ट उपलब्ध हैं।')}</p>}
+    {index && index.configured !== false && <PriceTrends key={user?.id || 'guest'} quote={quote}
+      setQuote={setQuote} state={state} rows={rows} commodityLabel={commodityLabel} />}
     {data && <div className="mandi-grid" aria-live="polite">
       {!results.length && <p>{district && `${placeName(district, t)} · `}{t('No reports. Try fewer filters.', 'பதிவுகள் இல்லை. வடிகட்டிகளைக் குறைக்கவும்.', 'నివేదికలు లేవు. ఫిల్టర్లు తగ్గించండి.', 'कोई रिपोर्ट नहीं। कम फ़िल्टर आज़माएँ।')}</p>}
       {results.slice(0, limit).map((row, i) => {
@@ -288,6 +295,7 @@ export function Prices() {
         <div className="mandi-card-content">
         <h3>{commodityLabel(row.commodity)}</h3>
         {row.variety && <small>{row.variety}</small>}
+        {row.grade && <small>{row.grade}</small>}
         <div className="mandi-price"><strong>₹{row.modal.toLocaleString(`${lang}-IN`)}</strong><span> / {t('quintal', 'குவிண்டால்', 'క్వింటాల్', 'क्विंटल')}</span></div>
         {row.min != null && row.max != null && <div className="mandi-range">
           {t('Min–Max','குறைந்த–அதிக','కనిష్ఠ–గరిష్ఠ','न्यूनतम–अधिकतम')}: ₹{row.min.toLocaleString(`${lang}-IN`)}–₹{row.max.toLocaleString(`${lang}-IN`)}
@@ -298,6 +306,9 @@ export function Prices() {
           : t('Report date unavailable', 'பதிவு தேதி இல்லை', 'నివేదిక తేదీ అందుబాటులో లేదు', 'रिपोर्ट की तारीख उपलब्ध नहीं')}</div>
         {reportDay === todayIST && !cachedAt && <small className="mandi-today">{t('Reported today', 'இன்றைய பதிவு', 'నేటి నివేదిక', 'आज की रिपोर्ट')}</small>}
         {reportDay && reportDay < todayIST && <small className="mandi-older">{t('Earlier report · not today’s price','முந்தைய பதிவு · இன்றைய விலை அல்ல','గత నివేదిక · నేటి ధర కాదు','पुरानी रिपोर्ट · आज का भाव नहीं')}</small>}
+        {reportDay && row.district && <button className="trade-button" onClick={() => setQuote({ ...row, state })}>
+          {t('Trends & value','விலைப் போக்கு மற்றும் மதிப்பு','ధరల ధోరణి, విలువ','भाव और अनुमानित मूल्य')}
+        </button>}
         </div>
       </article>})}
     </div>}

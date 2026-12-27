@@ -175,6 +175,27 @@ service-account credentials or secrets in React environment variables.
   fetched reports are not automatically treated as today's prices.
   Refresh preserves filters; rows are ordered by latest report date first.
   These are published daily reports, not real-time trading quotes.
+  **Trends & value** compares available markets in the selected state for
+  the same date, commodity, variety and grade. Prices are sorted high to
+  low. Enter kilograms to estimate gross value (modal price × kg / 100);
+  actual sale prices, transport costs and fees may differ.
+
+  Complete statewide requests collect shared history in `mandi_snapshots`
+  using 31 rotating daily slots per state. No background job runs. Reports
+  use observation dates, not fetch dates. Filtered requests, partial pages
+  and outage fallbacks never populate history. The chart shows reported
+  dates only. A 7- or 30-day percentage requires matching quotes for both
+  today (IST) and the exact earlier date. Ambiguous same-day quotes are
+  excluded. No history is invented before reports have been collected.
+
+  Signed-in users can save an exact market and crop as a favourite, with
+  an optional inclusive upper or lower trigger in rupees per quintal.
+  Watches sync through private `farmData` even before farm setup. The
+  in-app bell checks today's collected prices while the app is open.
+  A threshold match shows one alert per watch for that date; deleting
+  the watch or clearing its target stops alerts. No SMS, push service,
+  extra key or SQL migration is needed on an existing My Farm installation.
+
   Reports start statewide and page by actual record
   count (1,000 requested per page). A 100-page safety cap flags partial results;
   a stalled or failed page raises an error. Filters use the returned districts,

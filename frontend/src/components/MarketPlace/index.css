@@ -51,6 +51,14 @@
 .mandi-report-date { border-top: 1px solid var(--line); padding-top: 10px; }
 .mandi-card .mandi-today { color: var(--green); font-weight: 650; }
 .mandi-card .mandi-older { color: var(--ink); font-weight: 600; }
+.mandi-card-content { grid-template-columns: minmax(0, 1fr); }
+.mandi-panel .price-trends { scroll-margin-top: 90px; padding: 0; }
+.price-trends .trade-button { white-space: normal; overflow-wrap: anywhere; }
+.price-trends .price-chart > div { grid-template-columns: auto minmax(10px, 1fr) auto; }
+.price-trends .price-chart strong { max-width: 8rem; }
+.price-markets { max-height: 14rem; overflow: auto; }
+.price-markets > div { justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.price-markets > div:first-child strong, .price-trends output { color: var(--green); font-weight: 700; }
 
 .trade :is(h1, h2, h3, p) {
   margin: 0;

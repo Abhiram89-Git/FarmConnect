@@ -80,7 +80,7 @@ module.exports = function registerNotifications(app, db, requireUser) {
     const inbox = rows.map(({ announcement, ...row }) => announcement === null ? row : { ...row, announcement });
     if (req.user.suspendedAt == null) {
       const { farmData } = await db.prepare('SELECT "farmData" FROM users WHERE id=?').get(req.user.id);
-      if (farmData) inbox.push(...farmReminders(farmData));
+      if (farmData) inbox.push(...await farmReminders(db, farmData));
     }
     res.json(inbox);
   });

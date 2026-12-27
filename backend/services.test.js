@@ -191,6 +191,28 @@ test('Telangana outages can only reuse recent, unfiltered reports from the same 
   assert.equal((await get(path)).status, 502)
 })
 
+test('shared price history uses observation days, exact grades and complete statewide responses only', async () => {
+  process.env.DATA_GOV_IN_API_KEY = 'test'
+  const day = n => new Date(Date.now() + 330 * 60000 - n * 86400000).toISOString().slice(0, 10)
+  const item = { state: 'Tamil Nadu', district: 'Salem', market: 'Town', commodity: 'Cotton', variety: 'Local', grade: 'A' }
+  const history = '/prices/history?' + new URLSearchParams(item)
+  const path = '/prices?state=Tamil+Nadu'
+  provider.mock.mockImplementationOnce(() => Response.json({ records: [
+    ...[0, 7, 30, 31].map(n => ({ ...item, modal_price: 3000 - n, arrival_date: day(n).split('-').reverse().join('/') })),
+    { ...item, grade: 'B', modal_price: 999, arrival_date: day(0) }
+  ] }))
+  assert.equal((await get(path)).status, 200)
+  provider.mock.mockImplementation(() => Response.json({ records: [{ ...item, modal_price: 3020, arrival_date: day(0) }] }))
+  assert.equal((await get(path + '&district=Salem')).status, 200)
+  assert.equal((await (await get(history)).json()).points.at(-1).modal, 3000)
+  assert.equal((await get(path)).status, 200)
+  assert.deepEqual((await (await get(history)).json()).points, [
+    { date: day(30), modal: 2970 }, { date: day(7), modal: 2993 }, { date: day(0), modal: 3020 }
+  ])
+  assert.equal((await get('/prices/history?state=Tamil+Nadu')).status, 400)
+  assert.equal(provider.mock.callCount(), 3)
+})
+
 test('daily feed excludes invalid and future report dates and returns fetch time', async () => {
   process.env.DATA_GOV_IN_API_KEY = 'test'
   assert.equal((await (await get('/prices/states')).json()).configured, true)

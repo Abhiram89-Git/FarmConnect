@@ -1,5 +1,6 @@
 const { rateLimit } = require('express-rate-limit')
 const { districtName, districts } = require('./telangana')
+const { collectPrices, priceHistory, selection } = require('./price-trends')
 const languages = { en: 'English', ta: 'Tamil', te: 'Telugu', hi: 'Hindi' }
 const farmingOnly = {
   en: 'I can only help with farming. What crop, livestock or farm issue are you working on?',
@@ -249,7 +250,7 @@ async function governmentPrices(filters, key) {
     Number.isFinite(Number(row.modal_price)) && Number(row.modal_price) > 0)
     .map(row => ({
       state: row.state, district: districtName(filters.state || '', row.district), market: row.market, commodity: row.commodity,
-      variety: row.variety, date: row.arrival_date, modal: Number(row.modal_price),
+      variety: row.variety, grade: row.grade, date: row.arrival_date, modal: Number(row.modal_price),
       ...priceRange(row.min_price, row.max_price, Number(row.modal_price))
     })).sort((a, b) => b.date.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1')
       .localeCompare(a.date.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1')))
@@ -297,18 +298,29 @@ function registerReports(app) {
       if (!saved) throw error
       return res.json({ ...JSON.parse(saved.payload), cachedAt: saved.fetchedAt })
     }
-    if (!result.limited) await save.run(name, Date.now(), JSON.stringify(result))
+    if (!result.limited) {
+      await save.run(name, Date.now(), JSON.stringify(result))
+      await collectPrices(db, 'Telangana', result)
+    }
     res.json(result)
   }
   app.get('/api/prices/states', async (req, res) => {
     res.json(await priceStates())
   })
+  app.get('/api/prices/history', async (req, res) => {
+    const item = selection(req.query, states)
+    if (!item) fail(400, 'Select a valid mandi report.')
+    res.json(await priceHistory(db, item))
+  })
   app.get('/api/prices', async (req, res) => {
-    // Never reuse a statewide snapshot for a filtered request or another source.
-    if (!process.env.DATA_GOV_IN_API_KEY?.trim() || req.query.state !== 'Telangana' || req.query.district != null || req.query.commodity != null) {
+    const { state, district, commodity } = req.query
+    if (!states.includes(state) || district != null || commodity != null) {
       return res.json(await prices(req))
     }
-    return report('Telangana-government', () => prices(req), res)
+    if (state === 'Telangana') return report('Telangana-government', () => prices(req), res)
+    const result = await prices(req)
+    await collectPrices(db, state, result)
+    res.json(result)
   })
 }
 
@@ -440,6 +452,7 @@ module.exports = function registerServices(app, requireUser) {
   }), async (req, res) => res.json(await farmAnswer(req.body || {})))
 }
 
+module.exports.priceSelection = input => selection(input, states)
 module.exports.checkGemini = async function checkGemini(live) {
   const model = geminiModel()
   if (live) {

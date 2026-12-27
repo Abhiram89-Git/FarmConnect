@@ -461,6 +461,19 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   assert.throws(() => createApp({ local: true, postgresPool: pool }), /local OTP/);
   const { buyer, owner, admin, guest, order, db } = await checkoutShop(t, pool);
   const coverage = await require('./launch-coverage')(db);
+  const item = { state: 'Tamil Nadu', district: 'Salem', commodity: 'Cotton', market: 'Town' };
+  const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+  await require('./price-trends').collectPrices(db, item.state, { fetchedAt: Date.now(), records: [{ ...item, date, modal: 3600 }] });
+  assert.deepEqual((await guest(`/prices/history?${new URLSearchParams(item)}`)).points, [{ date, modal: 3600 }]);
+  const env = process.env;
+  process.env = { ...env, DATA_GOV_IN_API_KEY: 'test' };
+  try {
+    const watches = [{ ...item, id: 7, target: 3500, direction: 'above' }];
+    const alerts = await require('./price-trends').priceReminders(db, { watches, revision: 7 }, date);
+    assert.equal(alerts[0].modal, 3600);
+  } finally {
+    process.env = env;
+  }
   assert.deepEqual(coverage.stock, { dealers: 1, products: 1, pins: 2 });
   assert.deepEqual(await guest('/ready'), { status: 'ready' });
   const profile = { name: 'Test farmer', state: 'Tamil Nadu', district: 'Salem' };
@@ -835,6 +848,47 @@ test('crop calendar schedules existing cycles once, reschedules pending checks a
   assert.equal(history[0].done, true);
   assert.equal(history[0].crop, 'paddy');
   assert.equal(history[0].date, '2096-02-29');
+});
+
+test('price watches work without a farm, sync by account and only alert for matching current prices', async t => {
+  const { login, client, db } = await start(t);
+  const env = process.env;
+  process.env = { ...env, DATA_GOV_IN_API_KEY: 'test' };
+  t.after(() => { process.env = env; });
+  const { collectPrices } = require('./price-trends');
+  const owner = await login(1);
+  const second = await login(1);
+  const other = await login(2);
+  await client()('/price-watches', 'GET', undefined, 401);
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+  const item = { state: 'Tamil Nadu', district: 'Salem', market: 'Town', commodity: 'Cotton', grade: 'A' };
+  const save = (revision, fields, status) => owner('/my-farm', 'PATCH', {
+    revision, kind: 'watches', action: 'save', ...item, ...fields
+  }, status);
+  await save(0, { target: -1, direction: 'above' }, 400);
+  await save(0, { target: 2000, direction: 'above' });
+  await save(1, { market: 'Other' });
+  const collect = (modal, options = {}) => collectPrices(db, item.state, {
+    records: [{ ...item, date: today, modal, ...options }], fetchedAt: Date.now()
+  });
+  await collect(2300, { grade: 'B' });
+  await collect(2100, { date: new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10) });
+  assert.deepEqual(await owner('/notifications'), []);
+  await collect(2000);
+  const [alert] = await second('/notifications');
+  assert.equal(alert.audience, 'price');
+  assert.equal(alert.modal, 2000);
+  assert.deepEqual(await other('/notifications'), []);
+  assert.deepEqual((await other('/price-watches')).watches, []);
+  await owner('/my-farm', 'PATCH', { revision: 2, kind: 'reminders', action: 'read', day: today, priceIds: [alert.id] });
+  assert.ok((await second('/notifications'))[0].readAt);
+  await save(3, { target: 1900, direction: 'below' });
+  assert.equal((await second('/price-watches')).watches.length, 2);
+  assert.deepEqual(await owner('/notifications'), []);
+  await collect(1800);
+  assert.equal((await owner('/notifications'))[0].readAt, null);
+  await save(4, { action: 'remove', id: alert.id });
+  assert.deepEqual(await second('/notifications'), []);
 });
 
 test('farm bell covers overdue through seven days, isolates users and clears completed work', async t => {

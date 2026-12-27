@@ -1,6 +1,8 @@
 const { fail, text } = require('./account');
 const { crops } = require('./crops');
 const { validDate } = require('./dates');
+const { priceSelection } = require('./services');
+const { priceReminders, seriesKey } = require('./price-trends');
 
 const day = 86400000;
 const todayInIndia = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
@@ -48,6 +50,29 @@ function retireCycle(farm, id) {
   }
 }
 
+function updateWatch(farm, body) {
+  const watches = farm.watches ||= [];
+  if (body.action === 'remove') {
+    const index = watches.findIndex(row => row.id === body.id);
+    if (index < 0) fail(404, 'Farm record unavailable.');
+    watches.splice(index, 1);
+    return;
+  }
+  const item = priceSelection(body);
+  if (!item || body.action !== 'save') fail(400, 'Select a valid mandi report.');
+  const index = watches.findIndex(row => row.state === item.state && seriesKey(row) === seriesKey(item));
+  if (body.target != null) {
+    if (!['above', 'below'].includes(body.direction)) fail(400, 'Select a valid price direction.');
+    item.direction = body.direction;
+    item.target = amount(body.target);
+  }
+  if (index < 0) watches.push({ ...item, id: farm.revision + 1 });
+  else {
+    const old = watches[index];
+    if (old.target !== item.target || old.direction !== item.direction) watches[index] = { ...item, id: old.id };
+  }
+}
+
 function amount(value) {
   if (!Number.isFinite(value) || value <= 0 || value > 1e9 || Math.round(value * 100) / 100 !== value) {
     fail(400, 'Enter a positive value with up to two decimals.');
@@ -80,6 +105,10 @@ function entry(kind, body, id) {
 
 module.exports = function registerFarm(app, db, requireUser) {
   const read = db.prepare('SELECT "farmData" FROM users WHERE id=?');
+  app.get('/api/price-watches', requireUser, async (req, res) => {
+    const { revision, watches = [] } = decode((await read.get(req.user.id)).farmData);
+    res.json({ revision, watches });
+  });
   app.get('/api/my-farm', requireUser, async (req, res) => res.json(decode((await read.get(req.user.id)).farmData)));
   app.patch('/api/my-farm', requireUser, async (req, res) => {
     const { kind, action, revision, id } = req.body;
@@ -90,9 +119,20 @@ module.exports = function registerFarm(app, db, requireUser) {
     if (kind === 'farm' && action === 'save') {
       farm.name = text(req.body.name, 'farm name');
       farm.acres = amount(req.body.acres);
+    } else if (kind === 'watches') {
+      updateWatch(farm, req.body);
     } else if (kind === 'reminders' && action === 'read') {
       const alerts = reminders(farm);
-      if (!alerts.length || req.body.day !== todayInIndia()) fail(409, conflict);
+      const { priceIds = [] } = req.body;
+      if (!Array.isArray(priceIds) || !priceIds.every(Number.isSafeInteger)) fail(400, 'Invalid notification reference.');
+      if ((!alerts.length && !priceIds.length) || req.body.day !== todayInIndia()) fail(409, conflict);
+      const seen = new Set(priceIds);
+      for (const watch of farm.watches || []) {
+        if (seen.has(watch.id)) {
+          watch.readDay = req.body.day;
+          watch.readAt = Date.now();
+        }
+      }
       const stages = new Map(alerts.map(row => [row.id, row.stage]));
       for (const task of farm.tasks) {
         if (stages.has(task.id)) {
@@ -146,8 +186,11 @@ module.exports = function registerFarm(app, db, requireUser) {
       AND ${previous === null ? '"farmData" IS NULL' : '"farmData"=?'}`)
       .run(JSON.stringify(farm), req.user.id, ...(previous === null ? [] : [previous]));
     if (!updated.changes) fail(409, conflict);
-    res.json(farm);
+    res.json(kind === 'watches' ? { revision: farm.revision, watches: farm.watches } : farm);
   });
 };
 
-module.exports.farmReminders = data => reminders(decode(data));
+module.exports.farmReminders = async (db, data) => {
+  const farm = decode(data);
+  return [...reminders(farm), ...await priceReminders(db, farm, todayInIndia())];
+};

@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import { api, useFarm } from './Farm'
-import { locationLabel } from './placeNames'
-import { Failure, useAction } from './components/MarketPlace/shared'
+import { locationLabel, placeName } from './placeNames'
+import { Failure, rupees, useAction } from './components/MarketPlace/shared'
 import { weatherAdvice } from './weatherAlerts'
 import { taskName, taskStatus } from './components/Home/FarmCalendar'
 
@@ -43,8 +43,8 @@ export function useNotifications(userId) {
   }, [userId, pathname, revision])
   const current = feed.userId === userId ? feed : {}
   const unreadRows = current.rows?.filter(row => !row.readAt)
-  const order = unreadRows?.find(row => row.audience !== 'farm')
-  const reminder = unreadRows?.find(row => row.audience === 'farm')
+  const order = unreadRows?.find(row => !['farm', 'price'].includes(row.audience))
+  const reminder = unreadRows?.find(row => ['farm', 'price'].includes(row.audience))
   const unread = weatherNotice && !weatherNotice.read ? (unreadRows?.length || 0) + 1 : unreadRows?.length
   return { ...current, unread, order, reminder, refresh: () => setRevision(n => n + 1) }
 }
@@ -79,7 +79,8 @@ export function Notifications({ feed, title }) {
       }
       if (feed.reminder) {
         const { revision, day } = feed.reminder
-        await api('/my-farm', { method: 'PATCH', body: { kind: 'reminders', action: 'read', revision, day } })
+        const priceIds = feed.rows.filter(row => row.audience === 'price' && !row.readAt).map(row => row.id)
+        await api('/my-farm', { method: 'PATCH', body: { kind: 'reminders', action: 'read', revision, day, priceIds } })
         feed.refresh()
       }
       if (weatherNotice) setWeatherNotice(current => current === weatherNotice ? { ...current, read: true } : current)
@@ -104,6 +105,11 @@ export function Notifications({ feed, title }) {
     {feed.rows?.map(row => {
       const className = `trade-panel notification-row${row.readAt ? '' : ' unread'}`
       const unread = !row.readAt && `${t('Unread','படிக்காதது','చదవలేదు','अपठित')} · `
+      if (row.audience === 'price') return <Link key={`price-${row.id}`} className={className} to="/marketplace#price-watches">
+        <strong>{t('Price alert','விலை அறிவிப்பு','ధర అలర్ట్','भाव अलर्ट')} · {[row.commodity, row.variety, row.grade].filter(Boolean).join(' · ')}</strong>
+        <span>{[row.market, row.district, row.state].map(value => placeName(value, t)).join(', ')}</span>
+        <small>{unread}{row.date} · {rupees(row.modal, lang)} {row.direction === 'above' ? '≥' : '≤'} {rupees(row.target, lang)} / 100 kg</small>
+      </Link>
       if (row.audience === 'farm') return <Link key={`farm-${row.id}`} className={className} to="/my-farm" state={{ farmDate: row.date }}>
         <strong>{taskName(row, t)}</strong>
         <small>{unread}{taskStatus(row.stage, t)} · {new Date(row.date).toLocaleDateString(`${lang}-IN`, { dateStyle: 'medium', timeZone: 'UTC' })}</small>

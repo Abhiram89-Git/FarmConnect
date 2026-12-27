@@ -8,6 +8,7 @@ import compressPhoto from '../../compressPhoto'
 import UserDirectory from './UserDirectory'
 import OrderAnalytics from './OrderAnalytics'
 import Announcements from './Announcements'
+import LaunchReport from './LaunchReport'
 import { cropNames, CropPicker } from '../MarketPlace/CropPicker'
 import { Call, Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
 
@@ -292,6 +293,7 @@ export function AdminDashboard() {
             <span>{label}</span><strong className="admin-count">{counts[key]}</strong>
           </div>)}
         </div>}</Results>
+        <LaunchReport revision={revision} />
         <OrderAnalytics revision={revision} />
         <Announcements />
         <UserDirectory revision={revision} refresh={refresh} />

@@ -883,6 +883,10 @@ test('Google admin can open the overview and review queues from their profile', 
     if (url === '/api/session') return json({ user: { id: 9, phone: null, name: 'Reviewer', admin: true }, mode: 'firebase' });
     if (url === '/api/areas') return json(areas);
     if (url === '/api/admin/overview') return json({ accounts: 27, pendingDealers: 0, activeDealers: 2, dealerOrders: 4, demoOrders: 18 });
+    if (url === '/api/admin/launch') return json({
+      checkoutEnabled: false, stock: { dealers: 1, products: 4, pins: 3 }, districtCount: 33,
+      missingCrops: ['Adilabad'], missingOperators: [], mandi: { districts: 0, today: 0 }
+    });
     if (url.startsWith('/api/admin/analytics?')) {
       const daily = [{ date: '2026-12-26', orders: 2, delivered: 1, deliveredValue: 540, cancelled: 1, demos: 3 }];
       if (url.endsWith('days=30')) daily.unshift({ date: '2026-12-01', orders: 2, delivered: 1, deliveredValue: 180, cancelled: 0, demos: 0 });
@@ -913,6 +917,12 @@ test('Google admin can open the overview and review queues from their profile', 
   render(<App />);
   fireEvent.click(await screen.findByRole('link', { name: 'Admin dashboard' }));
   expect(await screen.findByText('27')).toBeInTheDocument();
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/admin/launch')).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: /Launch readiness/ }));
+  expect(await screen.findByText('Dealer COD disabled')).toBeVisible();
+  expect(screen.getByText('Crop listings: 32/33')).toBeVisible();
+  expect(screen.getByText('Equipment services: 33/33')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /Launch readiness/ }));
   expect(await screen.findByText(/₹540/)).toBeVisible();
   fireEvent.change(screen.getByRole('combobox', { name: 'Analytics period' }), { target: { value: '30' } });
   expect(await screen.findByText(/₹720/)).toBeVisible();

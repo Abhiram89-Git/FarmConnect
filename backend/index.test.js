@@ -173,10 +173,12 @@ test('only the configured Google UID can administer reviews and see platform cou
   const other = client();
   t.mock.method(require('firebase-admin/auth').getAuth(), 'verifyIdToken', async uid => ({ ...googleClaims(), uid }));
   await other('/admin/overview', 'GET', undefined, 401);
+  await other('/admin/launch', 'GET', undefined, 401);
   await other('/admin/users', 'GET', undefined, 401);
   await other('/auth/firebase', 'POST', { token: 'another', admin: true });
   assert.equal((await other('/dealer')).reviewEnabled, true);
   await other('/admin/overview', 'GET', undefined, 403);
+  await other('/admin/launch', 'GET', undefined, 403);
   await other('/admin/users', 'GET', undefined, 403);
   await other('/dealer/moderation', 'GET', undefined, 403);
   const login = await admin('/auth/firebase', 'POST', { token: 'test-google' });
@@ -478,6 +480,10 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
     process.env = env;
   }
   assert.deepEqual(coverage.stock, { dealers: 1, products: 1, pins: 2 });
+  const launch = await admin('/admin/launch');
+  assert.deepEqual(launch.stock, coverage.stock);
+  assert.equal(launch.checkoutEnabled, true);
+  assert.equal(launch.missingOperators.length, launch.districtCount);
   assert.deepEqual(await guest('/ready'), { status: 'ready' });
   const profile = { name: 'Test farmer', state: 'Tamil Nadu', district: 'Salem' };
   await owner('/profile', 'PUT', { ...profile, name: 'Operator' });

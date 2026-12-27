@@ -3,6 +3,8 @@ const { photoUpload, sendPhoto } = require('./photos');
 const { labelCrops } = require('./crops');
 const registerDealerOrders = require('./dealer-orders');
 const { transaction } = require('./database');
+const coverage = require('./launch-coverage');
+const { districts } = require('./telangana');
 
 function withCrops(row) {
   return { ...row, crops: JSON.parse(row.crops) };
@@ -112,6 +114,15 @@ module.exports = function registerDealers(app, db, requireUser, checkoutEnabled 
         "contactConsentAt"=excluded."contactConsentAt",status='pending',revision=dealers.revision+1,"reviewedBy"=NULL,"reviewedAt"=NULL`).run(...values);
     });
     res.status(201).json({ status: 'pending' });
+  });
+
+  app.get('/api/admin/launch', requireUser, requireAdmin, async (req, res) => {
+    const { stock, operators, crops, mandi } = await coverage(db);
+    const missing = names => districts.filter(name => !names.includes(name));
+    res.set('Cache-Control', 'private, no-store').json({
+      checkoutEnabled, stock, mandi, districtCount: districts.length,
+      missingCrops: missing(crops), missingOperators: missing(operators)
+    });
   });
 
   app.get('/api/admin/overview', requireUser, requireAdmin, async (req, res) => {

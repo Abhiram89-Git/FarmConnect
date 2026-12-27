@@ -452,6 +452,13 @@ automated licence check.
 
 ### Telangana pre-launch checks
 
+Administrators can expand **Admin dashboard → Launch readiness** to read the
+current dealer COD switch, stocked dealer/product/PIN counts across all regions,
+Telangana districts without crop or equipment listings, and the date and coverage
+of saved Telangana mandi reports. Use **Refresh** while expanded to reload.
+This view makes no provider calls, changes no settings and does not certify
+SMS delivery, licence validity, actual stock or delivery coverage.
+
 Use `npm.cmd run check:mandi` from `backend` after setting `DATA_GOV_IN_API_KEY`
 in the private backend environment. The command queries data.gov.in directly,
 never the mirror or saved snapshots. It reads all available Telangana pages

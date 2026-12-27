@@ -130,6 +130,13 @@ can sign in to test accounts. Local mode refuses production startup.
    other offers in the current results. These are not verification badges.
    Use Today or Tomorrow (India time) or choose another preferred service
    date. Selecting a date does not submit a request or guarantee availability.
+   On Sign in, choose an optional goal to continue to the right page after
+   signing in and completing name, state and district. Selling and equipment
+   services require mobile sign-in. A goal is a shortcut, not a permanent role.
+   Profile photos are optional. No listing is published by choosing a goal.
+   Empty Market or Tools results offer wider searches without changing your
+   saved location, and links to prices or equipment information. A failed
+   request offers retry and offline guides instead of invented results.
    Under Market, select a crop type and enter the crop or variety
    name. Choose **Other crops** for produce outside the list. An optional
    public photo (JPEG, PNG or WebP up to 15 MB) is resized, stripped of

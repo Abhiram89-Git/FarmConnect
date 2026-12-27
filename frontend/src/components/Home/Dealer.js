@@ -103,13 +103,19 @@ export function DealerProducts({ crop, setCrop }) {
     </form>
     {pin && input === pin && <Results result={result}>{rows => rows.length ? <>
       {matches.length > 0 && <strong role="status">{t('Matching products','பொருத்தமான பொருட்கள்','సరిపోలే ఉత్పత్తులు','मिलते उत्पाद')}: {matches.length} · PIN {pin}</strong>}
-      {!rows.some(item => item.checkoutEnabled) && <p>{t('Contact the dealer directly to confirm availability and delivery. No online orders.',
+      {matches.length > 0 && !matches.some(item => item.checkoutEnabled) && <p>{t('Contact the dealer directly to confirm availability and delivery. No online orders.',
         'இருப்பு மற்றும் விநியோகத்தை விற்பனையாளரிடம் உறுதி செய்யவும். இணைய ஆர்டர் இல்லை.',
         'స్టాక్, డెలివరీ వివరాలు డీలర్‌తో నిర్ధారించండి. ఆన్‌లైన్ ఆర్డర్లు లేవు.',
         'स्टॉक और डिलीवरी विक्रेता से तय करें। ऑनलाइन ऑर्डर नहीं हैं।')}</p>}
-      {!matches.length && <p role="status">{t('No dealer has listed this crop on a product label for this PIN.', 'இந்த அஞ்சல் குறியீட்டில் இப்பயிருக்கான பொருள் இல்லை.', 'ఈ పిన్‌లో ఈ పంటకు లేబుల్ సరిపోలలేదు.', 'इस पिन में इस फसल का लेबल नहीं मिला।')}</p>}
+      {!matches.length && <div className="trade-empty trade-stack">
+        <p role="status">{t('No dealer has listed this crop on a product label for this PIN.', 'இந்த அஞ்சல் குறியீட்டில் இப்பயிருக்கான பொருள் இல்லை.', 'ఈ పిన్‌లో ఈ పంటకు లేబుల్ సరిపోలలేదు.', 'इस पिन में इस फसल का लेबल नहीं मिला।')}</p>
+        <button className="trade-button" onClick={() => setCrop('')}>{t('Show all stock for this PIN','இந்த அஞ்சல் குறியீட்டின் அனைத்து பொருட்கள்','ఈ పిన్‌లో అన్ని ఉత్పత్తులు చూడండి','इस पिन का पूरा स्टॉक देखें')}</button>
+      </div>}
       <div className="trade-grid">{matches.map(item => <DealerCard key={`${user?.id}:${item.id}`} item={item} pin={pin} />)}</div>
-    </> : <p role="status">{t('No approved dealer stock for this PIN code.', 'இந்த அஞ்சல் குறியீட்டில் இருப்பு இல்லை.', 'ఈ పిన్ కోడ్‌లో ఆమోదించిన డీలర్ స్టాక్ లేదు.', 'इस पिन कोड में अनुमोदित विक्रेता का स्टॉक नहीं है।')}</p>}</Results>}
+    </> : <div className="trade-empty trade-stack">
+      <p role="status">{t('No approved dealer stock for this PIN code.', 'இந்த அஞ்சல் குறியீட்டில் இருப்பு இல்லை.', 'ఈ పిన్ కోడ్‌లో ఆమోదించిన డీలర్ స్టాక్ లేదు.', 'इस पिन कोड में अनुमोदित विक्रेता का स्टॉक नहीं है।')}</p>
+      <Link to="/plants">{t('Explore seeds and supplies','விதைகள் மற்றும் பொருட்களைப் பார்க்க','విత్తనాలు, సామగ్రి చూడండి','बीज और सामान देखें')} →</Link>
+    </div>}</Results>}
   </section>
 }
 

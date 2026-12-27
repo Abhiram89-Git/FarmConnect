@@ -321,6 +321,10 @@ body.dark-mode .trade input {
   border: 1px dashed var(--line);
   border-radius: 16px;
 }
+.listing-start { align-items: center; }
+.listing-start p { max-width: 58ch; }
+.listing-start .trade-row { justify-content: center; }
+.listing-start h3 { color: var(--ink); }
 
 .trade-error {
   background: #ffede5;

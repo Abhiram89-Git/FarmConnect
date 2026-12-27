@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { MapPin, Plus, RefreshCw, Tractor, Wheat } from 'lucide-react'
 import { useFarm, api, matchingNames, VoiceSearch, PhoneRequired } from '../../Farm'
@@ -15,11 +15,13 @@ export function LocationFields({ required = false, state, district, onState, onD
   const districts = areas.filter(place => place.state.toLowerCase() === state.trim().toLowerCase())
   return <>
     <label>{t('State', 'மாநிலம்', 'రాష్ట్రం', 'राज्य')}
-      <input required={required} name="state" list={`${id}-states`} value={state} onChange={e => onState(e.target.value)} maxLength={80} />
+      <input required={required} name="state" list={`${id}-states`} value={state} onChange={e => onState(e.target.value)} maxLength={80}
+        placeholder={required ? t('Type your state','மாநிலத்தை உள்ளிடவும்','రాష్ట్రం నమోదు చేయండి','राज्य लिखें') : t('All states','அனைத்து மாநிலங்கள்','అన్ని రాష్ట్రాలు','सभी राज्य')} />
     </label>
     <datalist id={`${id}-states`}>{[...new Set(areas.map(place => place.state))].map(name => <option key={name} value={name}>{placeName(name, t)}</option>)}</datalist>
     <label>{t('District', 'மாவட்டம்', 'జిల్లా', 'ज़िला')}
-      <input required={required} name="district" list={`${id}-districts`} value={district} onChange={e => onDistrict(e.target.value)} maxLength={80} />
+      <input required={required} name="district" list={`${id}-districts`} value={district} onChange={e => onDistrict(e.target.value)} maxLength={80}
+        placeholder={required ? t('Type your district','மாவட்டத்தை உள்ளிடவும்','జిల్లా నమోదు చేయండి','ज़िला लिखें') : t('All districts','அனைத்து மாவட்டங்கள்','అన్ని జిల్లాలు','सभी ज़िले')} />
     </label>
     <datalist id={`${id}-districts`}>{districts.map(place => <option key={place.district} value={place.district}>{placeName(place.district, t)}</option>)}</datalist>
   </>
@@ -27,6 +29,11 @@ export function LocationFields({ required = false, state, district, onState, onD
 
 function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
   const { t, user, setUser } = useFarm()
+  const form = useRef(null)
+  useEffect(() => {
+    form.current.focus({ preventScroll: true })
+    form.current.scrollIntoView?.({ block: 'start', behavior: 'instant' })
+  }, [])
   const registering = kind === 'equipment' && !user.operatorRegisteredAt
   const [consent, setConsent] = useState(false)
   const [state, setState] = useState(user.state || '')
@@ -55,8 +62,10 @@ function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
       onAdded()
     })
   }
-  return <form className="trade-panel trade-stack" onSubmit={publish}
+  return <form ref={form} tabIndex={-1} className="trade-panel trade-stack" onSubmit={publish}
     aria-label={t('New listing', 'புதிய விளம்பரம்', 'కొత్త ప్రకటన', 'नया विज्ञापन')}>
+    <strong>{crop ? t('1. Crop and location','1. பயிரும் இடமும்','1. పంట, ప్రాంతం','1. फ़सल और स्थान')
+      : t('1. Service and location','1. சேவையும் இடமும்','1. సేవ, ప్రాంతం','1. सेवा और स्थान')}</strong>
     <div className="trade-fields">
       {crop && <label>{t('Crop type','பயிர் வகை','పంట రకం','फसल का प्रकार')}
         <select name="crop" required defaultValue={selectedCrop}>
@@ -67,7 +76,9 @@ function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
       </label>}
       <label>{crop ? t('Crop name', 'பயிரின் பெயர்', 'పంట పేరు', 'फ़सल का नाम')
         : t('Service name', 'சேவையின் பெயர்', 'సేవ పేరు', 'सेवा का नाम')}
-        <input required name="title" maxLength={120} />
+        <input required name="title" maxLength={120} placeholder={crop
+          ? t('Example: Red onions','எ.கா. சிவப்பு வெங்காயம்','ఉదా: ఎర్ర ఉల్లిపాయలు','उदाहरण: लाल प्याज़')
+          : t('Example: Tractor ploughing','எ.கா. டிராக்டர் உழவு','ఉదా: ట్రాక్టర్ దుక్కి','उदाहरण: ट्रैक्टर जुताई')} />
       </label>
       {!crop && <label>{t('Tool or attachment','கருவி','పనిముట్టు','कृषि यंत्र')}
         <select name="machine" required defaultValue={tool}>
@@ -78,6 +89,8 @@ function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
       </label>}
       <LocationFields required state={state} district={district} onState={setState} onDistrict={setDistrict} />
     </div>
+    <strong>{crop ? t('2. Quantity and pricing','2. அளவும் விலையும்','2. పరిమాణం, ధర','2. मात्रा और कीमत')
+      : t('2. Service rate','2. சேவைக் கட்டணம்','2. సేవ ధర','2. सेवा दर')}</strong>
     <div className="trade-fields">
       {crop && <>
         <label>{t('Quantity', 'அளவு', 'పరిమాణం', 'मात्रा')}
@@ -99,8 +112,10 @@ function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
         <input required type="number" name="price" min="0.01" max="1000000000" step="0.01" />
       </label>
     </div>
+    <strong>{t('3. Details and photo','3. விவரமும் படமும்','3. వివరాలు, ఫోటో','3. जानकारी और फ़ोटो')}</strong>
     <label>{t('Description', 'விவரம்', 'వివరణ', 'विवरण')}
-      <textarea name="description" rows={crop ? 3 : 2} maxLength={1500} placeholder={crop ? undefined :
+      <textarea name="description" rows={crop ? 3 : 2} maxLength={1500} placeholder={crop ?
+        t('Variety, harvest date and pickup options','ரகம், அறுவடை தேதி, பெறும் முறை','రకం, కోత తేదీ, తీసుకునే విధానం','किस्म, कटाई की तारीख और माल लेने के विकल्प') :
         t('Fuel, travel costs and what is included','எரிபொருள், பயணச் செலவு மற்றும் சேர்க்கப்பட்டவை','ఇంధనం, ప్రయాణ ఖర్చులు, ధరలో ఉన్నవి','ईंधन, यात्रा खर्च और दर में क्या शामिल है')} />
     </label>
     {crop && <label>{t('Crop photo (optional, public)','பயிர் படம் (விருப்பம், பொதுவில் தெரியும்)','పంట ఫోటో (ఐచ్ఛికం, అందరికీ కనిపిస్తుంది)','फसल की फोटो (वैकल्पिक, सार्वजनिक)')} · JPEG, PNG, WebP ≤ 15 MB
@@ -172,9 +187,10 @@ function Listing({ item, onRemoved, renderBooking, machines, offers }) {
     </div>
     <div className="listing-owner trade-muted">
       {item.hasOwnerPhoto ? <img className="profile-photo" loading="lazy" width="40" height="40" alt="" src={`/api/listings/${item.id}/owner-photo`} />
-        : <span aria-hidden="true" className="owner-initial">{Array.from(item.ownerName || '')[0]}</span>}
-      <div><strong>{item.ownerName}</strong>
-        <small><MapPin size={14} aria-hidden="true" /> {[item.district, item.state].filter(Boolean).map(value => placeName(value, t)).join(', ')}</small>
+        : <span aria-hidden="true" className="owner-initial">{Array.from(item.ownerName || '')[0] || <Icon size={20} />}</span>}
+      <div><strong>{item.ownerName || t('FarmConnect member','FarmConnect உறுப்பினர்','FarmConnect సభ్యుడు','FarmConnect सदस्य')}</strong>
+        <small><MapPin size={14} aria-hidden="true" /> {[item.district, item.state].filter(Boolean).map(value => placeName(value, t)).join(', ') ||
+          t('Confirm location with owner','இடத்தை உரிமையாளரிடம் உறுதிசெய்க','యజమానితో ప్రాంతం నిర్ధారించండి','मालिक से स्थान पूछें')}</small>
       </div>
     </div>
     <details className="offer-profile" onToggle={e => setShowProfile(e.currentTarget.open)}>
@@ -193,7 +209,7 @@ function Listing({ item, onRemoved, renderBooking, machines, offers }) {
       {crop && <span>{item.quantity} {unit}</span>}
       {!crop && <span>{t('Operator included','இயக்குநர் உட்பட','ఆపరేటర్‌తో సహా','चालक सहित')}</span>}
     </div>
-    {!user ? <Link className="trade-button" to="/account">
+    {!user ? <Link className="trade-button" to={crop ? '/account?next=marketplace' : '/account?next=tools'}>
       {crop ? t('Sign in to contact seller', 'விற்பனையாளரைத் தொடர்புகொள்ள உள்நுழைக', 'విక్రేతను సంప్రదించడానికి లాగిన్ అవ్వండి', 'विक्रेता से संपर्क करने के लिए लॉग इन करें')
         : t('Sign in to book', 'முன்பதிவு செய்ய உள்நுழைக', 'బుక్ చేయడానికి లాగిన్ అవ్వండి', 'बुक करने के लिए लॉग इन करें')}
     </Link> : item.ownerId === user.id ?
@@ -295,6 +311,10 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
   const crop = kind === 'crop'
   const createLabel = crop ? t('Sell a crop', 'பயிர் விற்க', 'పంట అమ్మండి', 'फ़सल बेचें')
     : t('Offer a service', 'சேவை வழங்கு', 'సేవ అందించండి', 'सेवा दें')
+  const registration = crop ? '/account?sell=1' : '/account?next=operator'
+  const filtered = query || tool || unit || mine || selectedCrop || photoOnly
+  const startLabel = crop ? t('List your harvest','அறுவடையைப் பதிவிடு','మీ పంట నమోదు చేయండి','अपनी उपज सूचीबद्ध करें')
+    : t('List your equipment service','கருவி சேவையைப் பதிவிடு','మీ పరికర సేవను నమోదు చేయండి','अपनी यंत्र सेवा दर्ज करें')
   function reset() {
     setTool('')
     setUnit('')
@@ -317,7 +337,7 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
       {user?.phone === null ? <PhoneRequired /> : user?.name ? <button className="trade-button trade-primary" aria-expanded={creating}
         onClick={() => { setCreating(!creating); setNotice('') }}>
         {creating ? t('Close form', 'படிவத்தை மூடு', 'ఫారం మూసివేయండి', 'फ़ॉर्म बंद करें') : <><Plus size={18} aria-hidden="true" />{createLabel}</>}
-      </button> : <Link className="trade-button trade-primary" to={crop ? '/account?sell=1' : '/account?next=operator'}>
+      </button> : <Link className="trade-button trade-primary" to={registration}>
         {user ? t('Complete profile','சுயவிவரத்தை நிறைவு செய்க','ప్రొఫైల్ పూర్తి చేయండి','प्रोफ़ाइल पूरी करें') : t('Sign in', 'உள்நுழைக', 'లాగిన్', 'लॉग इन करें')} · {createLabel}
       </Link>}
     </div>
@@ -379,22 +399,44 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
         {t('Remove filter','வடிகட்டியை நீக்கு','ఫిల్టర్ తొలగించండి','फ़िल्टर हटाएँ')}: {machines[tool]} ×
       </button>}
     </div>}
+    {result.error && <a href="/offline" target="_blank" rel="noopener noreferrer">{t('Browse offline guides while listings are unavailable',
+      'பதிவுகள் கிடைக்காதபோது இணையமில்லா வழிகாட்டிகளைப் பார்க்கவும்',
+      'ప్రకటనలు అందుబాటులో లేనప్పుడు ఆఫ్‌లైన్ గైడ్‌లు చూడండి',
+      'विज्ञापन उपलब्ध न होने पर ऑफ़लाइन गाइड देखें')}</a>}
     <Results result={result}>{() => {
-      if (!crop && !items.length) return <div className="trade-empty">
-        <h3>{t('No matching services','பொருந்தும் சேவைகள் இல்லை','సరిపోలే సేవలు లేవు','कोई सेवा नहीं मिली')}</h3>
-        <p>{t('Try another tool, rate or district, or clear the filters.',
-          'வேறு கருவி, கட்டணம் அல்லது மாவட்டத்தைத் தேர்வு செய்யவும் அல்லது வடிகட்டிகளை நீக்கவும்.',
-          'మరో పరికరం, ధర లేదా జిల్లాను ఎంచుకోండి లేదా ఫిల్టర్లను తొలగించండి.',
-          'दूसरा यंत्र, दर या ज़िला चुनें या फ़िल्टर हटाएँ।')}</p>
+      if (!items.length) return <div className="trade-empty trade-stack listing-start">
+        <h3>{crop ? t('No matching listings yet.', 'பொருந்தும் விளம்பரங்கள் இன்னும் இல்லை.', 'సరిపోలే ప్రకటనలు ఇంకా లేవు.', 'अभी कोई मेल खाता विज्ञापन नहीं मिला।')
+          : t('No matching services','பொருந்தும் சேவைகள் இல்லை','సరిపోలే సేవలు లేవు','कोई सेवा नहीं मिली')}</h3>
+        <p>{crop ? t('Check mandi prices for comparison or publish your own crop with a quantity and price.',
+          'சந்தை விலையை ஒப்பிடவும் அல்லது உங்கள் பயிரின் அளவு மற்றும் விலையைப் பதிவிடவும்.',
+          'మార్కెట్ ధరలు పోల్చండి లేదా మీ పంట పరిమాణం, ధరతో ప్రకటన ఇవ్వండి.',
+          'मंडी भाव देखें या मात्रा और कीमत के साथ अपनी फ़सल दर्ज करें।')
+          : t('Browse the tool guide or list a service with your rate per acre or hour.',
+            'கருவி வழிகாட்டியைப் பார்க்கவும் அல்லது ஏக்கர் அல்லது மணிநேரக் கட்டணத்தில் சேவையைப் பதிவிடவும்.',
+            'పరికరాల గైడ్ చూడండి లేదా ఎకరం లేదా గంట ధరతో సేవ నమోదు చేయండి.',
+            'यंत्र गाइड देखें या प्रति एकड़ या घंटे की दर से सेवा दर्ज करें।')}</p>
+        <div className="trade-row">
+          {(district || state) && <button className="trade-button" onClick={() => district ? setDistrict('') : setState('')}>
+            {district && state ? `${t('Search across','முழுவதும் தேடு','అంతటా వెతకండి','पूरे राज्य में खोजें')}: ${placeName(state, t)}`
+              : t('Search all locations','அனைத்து இடங்களிலும் தேடு','అన్ని ప్రాంతాల్లో వెతకండి','सभी स्थानों में खोजें')}
+          </button>}
+          {filtered && <button className="trade-button" onClick={reset}>{t('Show all offers','அனைத்து பதிவுகள்','అన్ని ప్రకటనలు','सभी ऑफ़र देखें')}</button>}
+          {crop ? <Link className="trade-button" to="/marketplace#mandi-title">{t('Check mandi prices','சந்தை விலைகளைப் பார்','మార్కెట్ ధరలు చూడండి','मंडी भाव देखें')}</Link>
+            : <a className="trade-button" href="#tool-browser">{t('Explore equipment','கருவிகளைப் பார்','పరికరాలు చూడండి','यंत्र देखें')}</a>}
+          {!creating && user?.phone !== null && (user?.name
+            ? <button className="trade-button trade-primary" onClick={() => {
+              setCreating(true)
+              setNotice('')
+            }}>{startLabel}</button>
+            : <Link className="trade-button trade-primary" to={registration}>{startLabel}</Link>)}
+        </div>
       </div>
-      return items.length ? <div className="trade-grid">
+      return <div className="trade-grid">
         {items.map(item => <Listing key={item.id} item={item} offers={offers.get(item.ownerId)} machines={machines} renderBooking={renderBooking} onRemoved={() => {
           reload('removed')
           onRemoved?.()
         }} />)}
-      </div> : <p className="trade-empty" role="status">
-        {t('No matching listings yet.', 'பொருந்தும் விளம்பரங்கள் இன்னும் இல்லை.', 'సరిపోలే ప్రకటనలు ఇంకా లేవు.', 'अभी कोई मेल खाता विज्ञापन नहीं मिला।')}
-      </p>
+      </div>
     }}</Results>
     {items.length > 0 && <small>{mode === 'local'
       ? t('Local test listings only. Not verified offers.', 'உள்ளூர் சோதனைப் பதிவுகள் மட்டும். சரிபார்க்கப்படவில்லை.', 'స్థానిక పరీక్ష ప్రకటనలు మాత్రమే. ధృవీకరించలేదు.', 'केवल स्थानीय परीक्षण विज्ञापन। सत्यापित प्रस्ताव नहीं।')

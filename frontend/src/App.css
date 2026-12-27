@@ -289,6 +289,26 @@ a.notification-row:hover strong { text-decoration: underline; }
   background: var(--surface-soft);
   color: var(--ink);
 }
+.account-goal select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.profile-progress {
+  display: grid;
+  gap: 8px;
+  background: var(--surface-soft);
+  padding: 14px;
+  border-radius: 14px;
+  border-inline-start: 4px solid var(--harvest);
+}
+.profile-progress progress { width: 100%; accent-color: var(--green); }
+.account-panel .browse-guest { display: inline-block; color: var(--green); padding: 14px 0; }
 
 .account-panel.profile-settings {
   max-width: 900px;

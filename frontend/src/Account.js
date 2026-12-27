@@ -46,7 +46,7 @@ async function sendSMS(phone, container, verifier, config) {
   return async code => exchangeCredential(auth, await confirmation.confirm(code));
 }
 
-function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
+function Profile({ busy, saved, error, onEdit, onSave, onLogout, goal }) {
   const { user, mode, t } = useFarm();
   const original = { name: user.name || '', state: user.state || '', district: user.district || '' };
   const [edits, setEdits] = useState(null);
@@ -57,8 +57,14 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
   const photoLabel = t('Profile photo','சுயவிவரப் படம்','ప్రొఫైల్ ఫోటో','प्रोफ़ाइल फ़ोटो');
   const preview = photo ? `data:image/jpeg;base64,${photo}` : photo === undefined && user.hasProfilePhoto ? '/api/profile/photo' : '';
   const draft = edits || original;
+  const fields = [
+    ['name', t('Name','பெயர்','పేరు','नाम')],
+    ['state', t('State','மாநிலம்','రాష్ట్రం','राज्य')],
+    ['district', t('District','மாவட்டம்','జిల్లా','ज़िला')]
+  ];
+  const missing = fields.filter(([key]) => !draft[key].trim());
   const changed = photo !== undefined || Object.keys(original).some(key => draft[key] !== original[key]);
-  const ready = !processing && !user.suspendedAt && Object.values(draft).every(value => value.trim());
+  const ready = !processing && !user.suspendedAt && !missing.length;
   function clearEdits() {
     setEdits(null);
     setPhoto(undefined);
@@ -92,7 +98,9 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
     ['/notifications', Bell, t('Notifications','அறிவிப்புகள்','నోటిఫికేషన్లు','सूचनाएँ')],
     user.admin ? ['/admin', Store, adminTitle(t)]
       : ['/dealer', Store, t('Dealer registration & dashboard','விற்பனையாளர் பதிவு மற்றும் நிர்வாகம்','డీలర్ నమోదు, నిర్వహణ','विक्रेता पंजीकरण और पैनल')],
-    ...(user.name && user.phone !== null ? [['/tools?sell=1', Tractor, user.operatorRegisteredAt
+    ...(user.name && user.phone !== null ? [
+      ['/marketplace?sell=1', Store, t('Sell a crop','பயிர் விற்க','పంట అమ్మండి','फ़सल बेचें')],
+      ['/tools?sell=1', Tractor, user.operatorRegisteredAt
       ? t('Operator · Add another service','இயக்குநர் · மற்றொரு சேவை சேர்க்கவும்','ఆపరేటర్ · మరో సేవ జోడించండి','चालक · दूसरी सेवा जोड़ें')
       : t('Offer tractor or tool services','டிராக்டர் அல்லது கருவி சேவை வழங்கவும்','ట్రాక్టర్ లేదా పరికర సేవలు అందించండి','ट्रैक्टर या यंत्र सेवाएँ दें')]] : [])
   ];
@@ -102,12 +110,21 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
         : <UserRound size={52} aria-hidden="true" />}
       <div>
         <h1>{t('My profile', 'என் சுயவிவரம்', 'నా ప్రొఫైల్', 'मेरी प्रोफ़ाइल')}</h1>
-        {user.name && <strong>{user.name}</strong>}
+        <strong>{user.name || t('Add your name below','கீழே பெயரைச் சேர்க்கவும்','కింద మీ పేరు నమోదు చేయండి','नीचे अपना नाम जोड़ें')}</strong>
         {user.phone ? <span><Phone size={16} aria-hidden="true" />{user.phone}</span>
           : <span>{t('Signed in with Google', 'Google மூலம் உள்நுழைந்துள்ளீர்கள்', 'Google ద్వారా లాగిన్ అయ్యారు', 'Google से लॉग इन किया है')}</span>}
-        {user.district && <span><MapPin size={16} aria-hidden="true" />{placeName(user.district, t)}, {placeName(user.state, t)}</span>}
+        <span><MapPin size={16} aria-hidden="true" />{[user.district, user.state].filter(Boolean).map(name => placeName(name, t)).join(', ') ||
+          t('Choose your district below','கீழே மாவட்டத்தைத் தேர்வு செய்யவும்','కింద జిల్లా ఎంచుకోండి','नीचे अपना ज़िला चुनें')}</span>
       </div>
     </header>
+    {!user.suspendedAt && fields.some(([key]) => !original[key].trim()) && <div className="profile-progress">
+      <strong>{t('Complete your profile','சுயவிவரத்தை நிறைவு செய்யவும்','ప్రొఫైల్ పూర్తి చేయండి','प्रोफ़ाइल पूरी करें')} · {fields.length - missing.length}/{fields.length}</strong>
+      <progress value={fields.length - missing.length} max={fields.length} aria-label={t('Profile progress','சுயவிவர முன்னேற்றம்','ప్రొఫైల్ పురోగతి','प्रोफ़ाइल प्रगति')} />
+      <span aria-live="polite">{missing.length
+        ? `${t('Still needed','இன்னும் தேவை','ఇంకా కావాలి','अभी ज़रूरी')}: ${missing.map(([, label]) => label).join(', ')}`
+        : t('Save your profile to continue.','தொடர சுயவிவரத்தை சேமிக்கவும்.','కొనసాగడానికి ప్రొఫైల్ సేవ్ చేయండి.','आगे बढ़ने के लिए प्रोफ़ाइल सहेजें।')}</span>
+      {goal && <small>{t('Next','அடுத்து','తర్వాత','आगे')}: {goal}</small>}
+    </div>}
     {mode === 'local' && <small className="farm-warning">{t('Test account · Use fictional details only.', 'சோதனைக் கணக்கு · மாதிரி விவரங்களை மட்டும் பயன்படுத்தவும்.', 'పరీక్ష ఖాతా · కల్పిత వివరాలు మాత్రమే వాడండి.', 'टेस्ट खाता · केवल काल्पनिक जानकारी दें।')}</small>}
     <div className="profile-columns">
       <form onSubmit={event => {
@@ -140,7 +157,7 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
               'ఫోటో చదవలేకపోయాం. 15 MB వరకు JPEG, PNG లేదా WebP ఎంచుకోండి.',
               'फ़ोटो नहीं पढ़ सके। 15 MB तक की JPEG, PNG या WebP चुनें।')}</p>}
           </div>
-          <label>{t('Name', 'பெயர்', 'పేరు', 'नाम')}<input required maxLength={80} name="name" value={draft.name} autoComplete="name" onChange={e => change('name', e.target.value)} /></label>
+          <label>{fields[0][1]}<input required maxLength={80} name="name" value={draft.name} autoComplete="name" onChange={e => change('name', e.target.value)} /></label>
           <LocationFields required state={draft.state} district={draft.district}
             onState={value => change('state', value)} onDistrict={value => change('district', value)} />
         </fieldset>
@@ -176,9 +193,19 @@ export default function Account() {
   const loginDisabled = mode === 'disabled' || (mode === 'firebase' && Object.values(config).some(value => !value?.trim()));
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const next = params.get('next');
-  const destination = next === 'operator' ? '/tools?sell=1' : params.get('sell') === '1' ? '/marketplace?sell=1' :
-    ['cart', 'orders', 'dealer', 'fertilizers'].includes(next) ? `/${next}` : null;
+  const [choice, setChoice] = useState('');
+  const goals = [
+    ['marketplace', '/marketplace', t('Buy crops','பயிர் வாங்க','పంట కొనండి','फ़सल खरीदें')],
+    ['fertilizers', '/fertilizers', t('Shop for supplies','பொருட்கள் வாங்க','సామగ్రి కొనండి','सामान खरीदें')],
+    ['seller', '/marketplace?sell=1', t('Sell a crop','பயிர் விற்க','పంట అమ్మండి','फ़सल बेचें')],
+    ['operator', '/tools?sell=1', t('Offer a service','சேவை வழங்கு','సేవ అందించండి','सेवा दें')],
+    ['tools', '/tools', t('Hire tools','கருவி வாடகை','పరికరాల అద్దె','किराए पर लें')],
+    ['my-farm', '/my-farm', farmTitle(t)]
+  ];
+  const next = params.get('sell') === '1' ? 'seller' : params.get('next');
+  const goal = goals.find(([id]) => id === (next || choice));
+  const destination = goal?.[1] || (['cart', 'orders', 'dealer'].includes(next) ? `/${next}` : null);
+  const phoneOnly = ['seller', 'operator', 'tools'].includes(goal?.[0]);
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
@@ -231,7 +258,7 @@ export default function Account() {
     setPhone('');
     setCode('');
     setUser(account);
-    if (destination && account.name) navigate(destination, { replace: true });
+    if (destination && account.name && (!goal || (account.state && account.district))) navigate(destination, { replace: true });
   }
   function googleLogin() {
     run(async () => {
@@ -267,7 +294,7 @@ export default function Account() {
       if (destination) navigate(destination, { replace: true });
     });
   }
-  if (user) return <Profile key={user.id}
+  if (user) return <Profile key={user.id} goal={goal?.[2]}
     busy={busy} saved={saved} error={error} onSave={save}
     onEdit={() => { setSaved(false); setError(''); }}
     onLogout={() => run(async () => {
@@ -278,12 +305,25 @@ export default function Account() {
     <section className="account-panel">
       <p className="eyebrow">FARMCONNECT / +91</p>
       <h1>{t('Sign in or register', 'உள்நுழையவும் அல்லது பதிவு செய்யவும்', 'లాగిన్ లేదా నమోదు', 'लॉग इन या पंजीकरण करें')}</h1>
+      {!next && !sent && !params.has('sell') && <label className="account-goal">
+        {t('What would you like to do?','நீங்கள் என்ன செய்ய விரும்புகிறீர்கள்?','మీరు ఏమి చేయాలనుకుంటున్నారు?','आप क्या करना चाहते हैं?')}
+        <select disabled={busy} value={choice} onChange={event => setChoice(event.target.value)}>
+          <option value="">{t('Open my profile','என் சுயவிவரம்','నా ప్రొఫైల్','मेरी प्रोफ़ाइल')}</option>
+          {goals.map(([id, , label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>}
+      {goal && <p className="profile-progress"><strong>{goal[2]}</strong>
+        {phoneOnly ? t('Use mobile sign-in. Complete your profile, then continue.', 'கைபேசியில் உள்நுழைந்து சுயவிவரத்தை நிறைவு செய்யவும்.',
+          'మొబైల్‌తో లాగిన్ అయి ప్రొఫైల్ పూర్తి చేయండి.', 'मोबाइल से लॉग इन करके प्रोफ़ाइल पूरी करें।')
+          : t('Sign in and complete your profile to continue.', 'தொடர உள்நுழைந்து சுயவிவரத்தை நிறைவு செய்யவும்.',
+            'కొనసాగడానికి లాగిన్ అయి ప్రొఫైల్ పూర్తి చేయండి.', 'आगे बढ़ने के लिए लॉग इन करके प्रोफ़ाइल पूरी करें।')}
+      </p>}
       {mode === 'local' && <p className="farm-warning">{t('Test mode only. No SMS. Read the code in the backend terminal. Use fictional data.', 'சோதனை மட்டும். SMS இல்லை. பின்தளத்தில் குறியீட்டைப் பார்க்கவும். மாதிரி விவரங்களைப் பயன்படுத்தவும்.', 'పరీక్ష మాత్రమే. SMS రాదు. బ్యాకెండ్ టెర్మినల్‌లో కోడ్ చూడండి. నమూనా సమాచారం వాడండి.', 'केवल परीक्षण। SMS नहीं आएगा। बैकएंड टर्मिनल में कोड देखें। काल्पनिक जानकारी दें।')}</p>}
       {loginDisabled && <p role="status">{t('Phone login is not configured. See setup instructions.', 'தொலைபேசி உள்நுழைவு அமைக்கப்படவில்லை.', 'ఫోన్ లాగిన్ ఏర్పాటు కాలేదు.', 'फ़ोन लॉग इन सेट नहीं है।')}</p>}
       {mode === 'loading' && <p className="farm-loading" role="status">{t('Checking session…', 'சரிபார்க்கிறது…', 'తనిఖీ చేస్తోంది…', 'जाँच जारी है…')}</p>}
       {!loginDisabled && ['firebase', 'local'].includes(mode) && (
         <form key="login" onSubmit={authenticate}>
-          {mode === 'firebase' && googleEnabled && !sent && <>
+          {mode === 'firebase' && googleEnabled && !sent && !phoneOnly && <>
             <button type="button" className="secondary" disabled={busy} onClick={googleLogin}>
               {t('Continue with Google', 'Google மூலம் தொடரவும்', 'Googleతో కొనసాగండి', 'Google से जारी रखें')}
             </button>
@@ -304,6 +344,7 @@ export default function Account() {
         </form>
       )}
       {error && <p role="alert">{actionError(error, t)}</p>}
+      {!sent && <Link className="browse-guest" to="/marketplace">{t('Browse crops without signing in','உள்நுழையாமல் பயிர்களைப் பார்க்க','లాగిన్ లేకుండా పంటలు చూడండి','बिना लॉग इन किए फ़सलें देखें')} →</Link>}
     </section>
   );
 }

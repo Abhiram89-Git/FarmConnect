@@ -554,10 +554,13 @@ test('phone verification creates an account and saves a profile', async () => {
   fireEvent.change(await screen.findByLabelText('Six-digit code'), { target: { value: '123456' } });
   fireEvent.click(screen.getByText('Verify code'));
   fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Test Grower' } });
+  expect(screen.getByText('Still needed: State, District')).toBeVisible();
   fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Tamil Nadu' } });
   fireEvent.change(screen.getByLabelText('District'), { target: { value: 'Salem' } });
+  expect(screen.getByText('Save your profile to continue.')).toBeVisible();
   fireEvent.click(screen.getByText('Save profile'));
   expect(await screen.findByText('Profile saved')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Sell a crop' })).toHaveAttribute('href', '/marketplace?sell=1');
   expect(screen.getByText('Save profile')).toBeDisabled();
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: '   ' } });
   expect(screen.getByText('Save profile')).toBeDisabled();
@@ -769,6 +772,7 @@ test('PIN search keeps dealer contact separate from the demo cart', async () => 
       id: 2, dealerId: 7, name: 'Compost', pack: '5 kg', shop: 'Dealer A', kind: 'fertilizer', price: 180, quantity: 5, updatedAt: Date.now(), hasPhoto: 1, crops: ['cotton']
     }]);
     if (url === '/api/dealer-products/2/contact?pin=507001') return json({ phone: '+919000000001' });
+    if (url === '/api/dealer-products?pin=507002') return json([]);
     throw new Error(url);
   });
   render(<App />);
@@ -787,6 +791,8 @@ test('PIN search keeps dealer contact separate from the demo cart', async () => 
   expect(screen.queryByText('TNAU Cotton Plus')).toBeNull();
   expect(screen.queryByAltText('Compost')).toBeNull();
   expect(screen.queryByText('Demo shop')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show all stock for this PIN' }));
+  expect(screen.getByAltText('Compost')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Cotton' }));
   expect(screen.getByRole('img', { name: 'TNAU Cotton Plus' })).toBeInTheDocument();
   expect(screen.queryByText('Spinetoram 11.7% SC')).toBeNull();
@@ -797,6 +803,8 @@ test('PIN search keeps dealer contact separate from the demo cart', async () => 
   expect(screen.queryByRole('button', { name: /Add Compost/ })).toBeNull();
   fireEvent.change(pin, { target: { value: '507002' } });
   expect(screen.queryByText(/Dealer A/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Check stock' }));
+  expect(await screen.findByRole('link', { name: /Explore seeds and supplies/ })).toHaveAttribute('href', '/plants');
   sessionStorage.removeItem('dealerPin');
 });
 
@@ -1466,6 +1474,54 @@ test('Telangana distinguishes saved reports from missing district prices', async
   fireEvent.change(district, { target: { value: 'Khammam' } });
   expect(screen.getByText(/Khammam · No reports/)).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Maize' })).not.toBeInTheDocument();
+});
+
+test('a new grower choosing to sell gets a prefilled listing form only after saving a profile', async () => {
+  window.history.replaceState({}, '', '/account');
+  const user = { id: 7, phone: '+919000000007' };
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ mode: 'local', user: null });
+    if (url === '/api/auth/code') return json({ id: 'challenge' });
+    if (url === '/api/auth/verify') return json(user);
+    if (url === '/api/profile') return json({ ...user, ...JSON.parse(options.body) });
+    if (url === '/api/prices/states') return json({ states: [] });
+    if (url.startsWith('/api/listings?') || url === '/api/notifications') return json([]);
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText(/What would you like/), { target: { value: 'seller' } });
+  fireEvent.change(await screen.findByLabelText(/Mobile number/), { target: { value: '9000000007' } });
+  fireEvent.click(screen.getByText('Send code'));
+  fireEvent.change(await screen.findByLabelText('Six-digit code'), { target: { value: '123456' } });
+  fireEvent.click(screen.getByText('Verify code'));
+  expect(await screen.findByText('Next: Sell a crop')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Grower' } });
+  fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Tamil Nadu' } });
+  fireEvent.change(screen.getByLabelText('District'), { target: { value: 'Salem' } });
+  fireEvent.click(screen.getByText('Save profile'));
+  const form = await screen.findByRole('form', { name: 'New listing' });
+  expect(within(form).getByLabelText('District')).toHaveValue('Salem');
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/listings')).toBe(false);
+});
+
+test('an empty district search broadens to real state offers without changing the selected district', async () => {
+  window.history.replaceState({}, '', '/marketplace');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/prices/states') return json({ states: [] });
+    if (url.startsWith('/api/listings?')) return json(url.endsWith('state=Tamil+Nadu&district=') ? [
+      { id: 1, ownerId: 4, title: 'Erode onions', district: 'Erode', kind: 'crop', crop: 'onion', quantity: '50', unit: 'kg', price: 40 }
+    ] : []);
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText('Farm location'), { target: { value: '0' } });
+  expect(await screen.findByRole('link', { name: 'List your harvest' })).toHaveAttribute('href', '/account?sell=1');
+  fireEvent.click(screen.getByRole('button', { name: 'Search across: Tamil Nadu' }));
+  expect(await screen.findByText('Erode onions')).toBeVisible();
+  expect(screen.getByLabelText('Farm location')).toHaveValue('0');
 });
 
 test('guest operator registration returns to the service form after sign-in', async () => {

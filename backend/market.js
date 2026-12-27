@@ -3,6 +3,7 @@ const { photoUpload, sendPhoto } = require('./photos');
 const { crops } = require('./crops');
 const { districtName } = require('./telangana');
 const { transaction } = require('./database');
+const { validDate } = require('./dates');
 
 const visibleListings = `FROM listings l JOIN users u ON u.id=l."ownerId"
   WHERE u."suspendedAt" IS NULL AND l.active=1 AND (l.kind='crop' OR l.unit IN ('acre','hour'))`;
@@ -12,11 +13,6 @@ const listingQuery = `SELECT l.id, l.kind, l.title, l.description, l.state, l.di
 
 function today() {
   return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
-}
-
-function validDate(value) {
-  return typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) &&
-    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 }
 
 function profile(req, res, next) {

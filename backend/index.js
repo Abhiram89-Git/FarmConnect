@@ -5,6 +5,7 @@ const { mkdirSync } = require('node:fs');
 const path = require('node:path');
 const { registerAccount, fail } = require('./account');
 const registerMarket = require('./market');
+const registerFarm = require('./my-farm');
 const registerShop = require('./shop');
 const registerDealers = require('./dealers');
 const registerNotifications = require('./notifications');
@@ -73,7 +74,7 @@ function createApp({ database, local = false, deliverCode, postgresPool } = {}) 
       await db.prepare('SELECT EXISTS(SELECT 1 FROM users), EXISTS(SELECT 1 FROM sessions)').get();
       if (db.postgres) {
         await db.prepare('SELECT announcement, "broadcastId" FROM order_notifications LIMIT 0').get();
-        await db.prepare('SELECT "suspendedAt", "profilePhoto" FROM users LIMIT 0').get();
+        await db.prepare('SELECT "suspendedAt", "profilePhoto", "farmData" FROM users LIMIT 0').get();
       }
       if (db.postgres && app.locals.googleEnabled) {
         await db.prepare('SELECT "googleId" FROM users LIMIT 0').get();
@@ -100,6 +101,7 @@ function createApp({ database, local = false, deliverCode, postgresPool } = {}) 
     next();
   });
   const requireUser = registerAccount(app, db, local, deliverCode);
+  registerFarm(app, db, requireUser);
   registerMarket(app, db, requireUser);
   registerShop(app, db, requireUser);
   const firebase = !local && Boolean(process.env.FIREBASE_PROJECT_ID);

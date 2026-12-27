@@ -4,7 +4,8 @@ import { CircleUserRound, House, Leaf, MapPin, ShoppingCart, Store, Tractor } fr
 import Account from './Account'
 import { NotificationBell, Notifications, useNotifications } from './Notifications'
 import Dealer, { AdminDashboard, DealerProfile } from './components/Home/Dealer'
-import { adminTitle, FarmProvider, languages, useFarm } from './Farm'
+import { adminTitle, farmTitle, FarmProvider, languages, useFarm } from './Farm'
+import MyFarm from './components/Home/MyFarm'
 import { placeName } from './placeNames'
 import Home from './components/Home'
 import Plants from './components/Plants'
@@ -52,7 +53,7 @@ function AppLayout() {
   const accountLabel = user ? t('Profile','சுயவிவரம்','ప్రొఫైల్','प्रोफ़ाइल') : t('Sign in','உள்நுழை','లాగిన్','लॉग इन')
   const cartLabel = t('Cart','கூடை','కార్ట్','कार्ट')
   const secondary = { '/notifications': notifications, '/cart': cartLabel, '/orders': t('Orders','ஆர்டர்கள்','ఆర్డర్లు','ऑर्डर'), '/dealer': t('Dealer dashboard','விற்பனையாளர் பகுதி','డీలర్ విభాగం','विक्रेता पैनल') }
-  const title = pathname === '/admin' ? adminTitle(t)
+  const title = pathname === '/my-farm' ? farmTitle(t) : pathname === '/admin' ? adminTitle(t)
     : pathname.startsWith('/dealers/') ? t('Dealer profile','கடை விவரங்கள்','డీలర్ వివరాలు','विक्रेता परिचय')
     : pages.find(page => page.path === pathname)?.label || guides[pathname] || secondary[pathname] || accountLabel
 
@@ -122,6 +123,7 @@ function AppLayout() {
         {user?.suspendedAt && !['/orders', '/dealer', '/tools', '/account', '/notifications'].includes(pathname)
           ? <Navigate to="/account" replace /> : <Routes>
           <Route path="/" element={<Home guides={guides} />} />
+          <Route path="/my-farm" element={user ? <MyFarm key={user.id} /> : <Account />} />
           <Route path="/fertilizers" element={<Catalog cart={cart} />} />
           <Route path="/cart" element={<Cart cart={cart} />} />
           <Route path="/orders" element={<Orders />} />

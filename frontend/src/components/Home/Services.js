@@ -305,7 +305,7 @@ export function Prices() {
   </section>
 }
 
-export function Assistant() {
+export function Assistant({ initialCrop }) {
   const { user, lang, t, aiConfigured, aiProvider, mode } = useFarm()
   const [guides, setGuides] = useState(false)
   if (mode === 'loading') return <Feedback busy />
@@ -318,7 +318,7 @@ export function Assistant() {
       </button>
     </div>}
     {useAI && !user ? <Link to="/account">{t('Sign in to ask the AI assistant', 'AI உதவியாளரைக் கேட்க உள்நுழைக', 'AI సహాయకుడిని అడగడానికి లాగిన్ అవ్వండి', 'AI सहायक से पूछने के लिए साइन इन करें')} →</Link>
-      : <Conversation key={useAI ? aiProvider : 'guides'} useAI={useAI} lang={lang} />}
+      : <Conversation key={useAI ? aiProvider : 'guides'} useAI={useAI} lang={lang} initialCrop={initialCrop} />}
   </>
 }
 
@@ -362,9 +362,9 @@ function useReplyVoice() {
   return { supported: Boolean(synth && window.SpeechSynthesisUtterance), playing, play, stop, error }
 }
 
-function Conversation({ useAI, lang }) {
+function Conversation({ useAI, lang, initialCrop = '' }) {
   const { t, aiProvider } = useFarm()
-  const [crop, setCrop] = useState('')
+  const [crop, setCrop] = useState(initialCrop)
   const [history, setHistory] = useState([])
   const [message, setMessage] = useState('')
   const { run, busy, error } = useRequest()

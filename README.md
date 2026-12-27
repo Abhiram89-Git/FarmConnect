@@ -761,6 +761,27 @@ To provision an **empty** staging schema later:
 the runtime grants, mocked authentication and fictional records. It does
 not verify the hosted network connection, pooler or concurrent clients.
 
+## My Farm
+
+Open **My Farm** from Home or Profile (`/my-farm`). Each active Google
+or phone account has one private farm. Enter its name and area in acres,
+add crop cycles, and record dated activities and income or expenses in INR.
+The timeline measures elapsed calendar time in India between the two dates
+you enter, not observed plant health or a prediction. The balance is all
+recorded income minus expenses, not verified sales or payments. Activities
+are a checklist, not scheduled notifications.
+
+Weather uses the existing selected location. **Ask assistant** opens a
+crop-specific chat when AI is configured. Only sending a question starts
+a chat request; the dashboard does not attach your farm records.
+Refresh to pick up changes from another device. Stale saves are rejected.
+
+Before deploying to an existing PostgreSQL database, verify a fresh backup,
+then run [postgres-my-farm.sql](backend/postgres-my-farm.sql) once in Supabase
+as schema owner. Deploy the API before the frontend. The nullable `farmData`
+column is included in account backups but not in session or listing responses.
+SQLite upgrades automatically. No additional provider keys are needed.
+
 ## Netlify Free pilot (separate from the Vercel test site)
 
 [Netlify Free](https://www.netlify.com/pricing/) allows a limited pilot,

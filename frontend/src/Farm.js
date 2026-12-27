@@ -38,6 +38,8 @@ const translators = {
   hi: (en, ta, te, hi) => hi || en
 };
 
+export const farmTitle = t => t('My Farm', 'என் பண்ணை', 'నా పొలం', 'मेरा खेत');
+
 export function FarmProvider({ children }) {
   const [lang, setLang] = useState(() => {
     const saved = localStorage.getItem('farmLanguage');

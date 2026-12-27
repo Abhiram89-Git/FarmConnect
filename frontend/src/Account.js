@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Check, ChevronRight, LogOut, MapPin, Package, Phone, ShoppingBag, Store, Tractor, UserRound } from 'lucide-react';
-import { adminTitle, api, useFarm } from './Farm';
+import { adminTitle, api, farmTitle, useFarm } from './Farm';
 import { actionError } from './actionErrors';
 import compressPhoto from './compressPhoto';
 import { LocationFields } from './components/MarketPlace';
@@ -84,6 +84,7 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout }) {
     setEdits({ ...draft, [field]: value });
   }
   const links = [
+    ['/my-farm', Tractor, farmTitle(t)],
     ...(user.name ? [
       ['/orders', Package, t('Orders','ஆர்டர்கள்','ఆర్డర్లు','ऑर्डर')],
       ['/fertilizers', ShoppingBag, t('Shop','கடை','షాప్','दुकान')]

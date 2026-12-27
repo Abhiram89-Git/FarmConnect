@@ -2,7 +2,7 @@ import './index.css'
 import { useRef, useState } from 'react'
 import { ArrowRight, Bug, Calculator, CalendarDays, ChevronDown, Landmark, Leaf, MessagesSquare, Moon, Sun, Users, Wheat, X } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { useFarm, VoiceSearch } from '../../Farm'
+import { farmTitle, useFarm, VoiceSearch } from '../../Farm'
 import { cropSuggestions } from '../Crops'
 import { useResults } from '../MarketPlace/shared'
 import { productMatches } from './Shop'
@@ -22,7 +22,7 @@ function Field() {
 }
 
 export default function Home({ guides }) {
-  const { t, user, area } = useFarm()
+  const { t, area } = useFarm()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [dark, setDark] = useState(() => localStorage.getItem('darkMode') === 'true')
@@ -87,6 +87,7 @@ export default function Home({ guides }) {
     {guideQuery && <section className="farm-panel"><Guides query={guideQuery} /></section>}
     <h2 className="guide-heading">{t('Farm guides & services','வேளாண் வழிகாட்டிகள் மற்றும் சேவைகள்','వ్యవసాయ మార్గదర్శకాలు, సేవలు','खेती की जानकारी और सेवाएँ')}</h2>
     <div className="feature-buttons">
+      <Link className="feature-btn" to="/my-farm"><Leaf aria-hidden="true" />{farmTitle(t)}<ArrowRight className="feature-action" aria-hidden="true" /></Link>
       <Link className="feature-btn" to="/crops"><Wheat aria-hidden="true" />{guides['/crops']}<ArrowRight className="feature-action" aria-hidden="true" /></Link>
       <Link className="feature-btn" to="/plants"><Leaf aria-hidden="true" />{guides['/plants']}<ArrowRight className="feature-action" aria-hidden="true" /></Link>
       {tools.map(([id, Icon, label]) => <button key={id} className="feature-btn"
@@ -112,13 +113,18 @@ export default function Home({ guides }) {
       aria-label={t('Open farm chat', 'வேளாண் அரட்டையைத் திற', 'వ్యవసాయ చాట్ తెరవండి', 'खेती की चैट खोलें')} title={assistant}>
       <MessagesSquare size={25} aria-hidden="true" />
     </button>
-    <dialog ref={chat} className="farm-chat" aria-labelledby="chat-title">
+    <FarmChat chat={chat} title={assistant} />
+  </div>
+}
+
+export function FarmChat({ chat, title, crop }) {
+  const { t, user } = useFarm()
+  return <dialog ref={chat} className="farm-chat" aria-labelledby="chat-title">
       <div className="chat-header">
         <MessagesSquare aria-hidden="true" />
-        <h2 id="chat-title">{assistant}</h2>
+        <h2 id="chat-title">{title}</h2>
         <button onClick={() => chat.current.close()} aria-label={t('Close chat','மூடு','మూసివేయండి','चैट बंद करें')}><X /></button>
       </div>
-      <Assistant key={user?.id} />
+      <Assistant key={`${user?.id}:${crop}`} initialCrop={crop} />
     </dialog>
-  </div>
 }

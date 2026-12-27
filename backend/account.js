@@ -28,6 +28,7 @@ function setupAccounts(db) {
   if (columns.some(column => column.name === 'googleId')) {
     if (!columns.some(column => column.name === 'suspendedAt')) db.exec('ALTER TABLE users ADD COLUMN suspendedAt INTEGER');
     if (!columns.some(column => column.name === 'profilePhoto')) db.exec('ALTER TABLE users ADD COLUMN profilePhoto BLOB');
+    if (!columns.some(column => column.name === 'farmData')) db.exec('ALTER TABLE users ADD COLUMN farmData TEXT');
     return;
   }
   // SQLite cannot drop NOT NULL in place. Preserve user IDs and all referencing rows.
@@ -36,7 +37,7 @@ function setupAccounts(db) {
     db.exec(`CREATE TABLE users_new (
       id INTEGER PRIMARY KEY, phone TEXT UNIQUE, name TEXT NOT NULL DEFAULT '',
       state TEXT NOT NULL DEFAULT '', district TEXT NOT NULL DEFAULT '',
-      operatorRegisteredAt INTEGER, googleId TEXT UNIQUE, suspendedAt INTEGER, profilePhoto BLOB,
+      operatorRegisteredAt INTEGER, googleId TEXT UNIQUE, suspendedAt INTEGER, profilePhoto BLOB, farmData TEXT,
       CHECK ((phone IS NULL) <> (googleId IS NULL))
     )`);
     if (columns.length) {

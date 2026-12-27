@@ -2,6 +2,21 @@
   overflow-wrap: anywhere;
 }
 
+.my-farm .farm-overview { background: linear-gradient(120deg, var(--surface-soft), var(--surface)); }
+.farm-overview svg, .farm-totals strong { color: var(--green); }
+.farm-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 12px;
+}
+.farm-totals > div { padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.farm-totals strong { display: block; font-size: 1.35em; font-variant-numeric: tabular-nums; }
+.my-farm .crop-art { width: 72px; }
+.my-farm progress { width: 100%; accent-color: var(--green); }
+.farm-record { border-top: 1px solid var(--line); padding-top: 10px; }
+.farm-record > span { flex: 1 1 12rem; }
+.farm-record time { color: var(--muted); }
+
 .farm-finder {
   margin-bottom: 20px;
   display: grid;

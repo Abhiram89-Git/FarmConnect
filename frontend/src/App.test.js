@@ -78,6 +78,32 @@ test('home focuses on farm tasks without requesting mandi prices', async () => {
   expect(screen.queryByRole('region', { name: 'Government schemes' })).not.toBeInTheDocument();
 });
 
+test('My Farm shows personal totals and opens crop chat without sending records', async () => {
+  window.history.replaceState({}, '', '/my-farm');
+  const farm = { name: 'River plot', acres: 2, revision: 4, tasks: [],
+    crops: [{ id: 2, crop: 'paddy', sowing: '2024-01-01', harvest: '2024-05-01' }],
+    ledger: [
+      { id: 3, type: 'income', label: 'Sale', paise: 25025, date: '2024-05-02' },
+      { id: 4, type: 'expense', label: 'Fuel', paise: 5010, date: '2024-04-01' }
+    ] };
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: { id: 1, phone: null }, mode: 'firebase', aiConfigured: true, aiProvider: 'Gemini' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/notifications') return json([]);
+    if (url === '/api/my-farm') return json(farm);
+    throw new Error(url);
+  });
+  render(<App />);
+  await screen.findByText('River plot');
+  expect(screen.getByText('₹200.15')).toBeInTheDocument();
+  expect(screen.getByRole('progressbar')).toHaveAttribute('value', '100');
+  const dialog = document.querySelector('dialog');
+  dialog.showModal = () => dialog.setAttribute('open', '');
+  fireEvent.click(screen.getByRole('button', { name: 'Ask assistant' }));
+  expect(screen.getByLabelText('Chat crop')).toHaveValue('paddy');
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/chat')).toBe(false);
+});
+
 test('Gemini carries the selected crop across follow-ups and keeps local guide questions private', async () => {
   window.history.replaceState({}, '', '/');
   const requests = [];

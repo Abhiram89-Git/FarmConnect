@@ -1,0 +1,167 @@
+import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Sprout, Trash2 } from 'lucide-react'
+import { api, farmTitle, useFarm } from '../../Farm'
+import { cropNames, CropPicture } from '../MarketPlace/CropPicker'
+import { Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
+import { FarmChat } from './index'
+import { Weather } from './Services'
+
+export default function MyFarm() {
+  const { t } = useFarm()
+  const result = useResults('/my-farm', 0)
+  return <div className="farm-home">
+    <h1>{farmTitle(t)}</h1>
+    <Results result={result}>{farm => <Dashboard initial={farm} />}</Results>
+  </div>
+}
+
+function Dashboard({ initial }) {
+  const { t, lang, area, aiConfigured } = useFarm()
+  const [farm, setFarm] = useState(initial)
+  const [editor, setEditor] = useState(initial.name ? null : { kind: 'farm' })
+  const [chatCrop, setChatCrop] = useState('')
+  const chat = useRef(null)
+  const { busy, error, run } = useAction()
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' })
+  const names = cropNames(t)
+  const date = value => new Date(value).toLocaleDateString(`${lang}-IN`, { dateStyle: 'medium', timeZone: 'UTC' })
+  const money = paise => rupees(paise / 100, lang)
+  const totals = { income: 0, expense: 0 }
+  for (const row of farm.ledger) totals[row.type] += row.paise
+  const labels = {
+    farm: t('Farm details','பண்ணை விவரங்கள்','పొలం వివరాలు','खेत का विवरण'),
+    crops: t('Add crop','பயிர் சேர்','పంట జోడించండి','फ़सल जोड़ें'),
+    tasks: t('Add activity','பணி சேர்','పని జోడించండి','काम जोड़ें'),
+    ledger: t('Add transaction','பரிவர்த்தனை சேர்','లావాదేవీ జోడించండి','लेनदेन जोड़ें'),
+    income: t('Income','வரவு','ఆదాయం','आय'),
+    expense: t('Expenses','செலவு','ఖర్చులు','खर्च'),
+    balance: t('Net balance','நிகர இருப்பு','నికర నిల్వ','शुद्ध शेष'),
+    sowing: t('Sowing date','விதைத்த தேதி','విత్తే తేదీ','बुवाई की तारीख'),
+    harvest: t('Expected harvest','எதிர்பார்க்கும் அறுவடை','అంచనా కోత','अनुमानित कटाई'),
+    acres: t('Land area (acres)','நிலப்பரப்பு (ஏக்கர்)','విస్తీర్ణం (ఎకరాలు)','क्षेत्रफल (एकड़)'),
+    edit: t('Edit crop','பயிரைத் திருத்து','పంట సవరించండి','फ़सल बदलें'),
+    assistant: t('Ask assistant','உதவியாளரிடம் கேளுங்கள்','సహాయకుడిని అడగండి','सहायक से पूछें')
+  }
+  function update(body) {
+    run(async () => {
+      setFarm(await api('/my-farm', { method: 'PATCH', body: { ...body, revision: farm.revision } }))
+      setEditor(null)
+    })
+  }
+  function submit(event) {
+    event.preventDefault()
+    const fields = Object.fromEntries(new FormData(event.currentTarget))
+    const { kind, id } = editor
+    if (kind === 'farm') fields.acres = Number(fields.acres)
+    if (kind === 'ledger') fields.amount = Number(fields.amount)
+    update({ ...fields, kind, id, action: kind === 'farm' ? 'save' : id ? 'edit' : 'add' })
+  }
+  function remove(kind, row) {
+    const label = row.label || names[row.crop]
+    return <button className="trade-button" disabled={busy || !!editor}
+      aria-label={`${t('Remove','நீக்கு','తీసివేయండి','हटाएँ')} ${label}`} onClick={() => {
+        if (window.confirm(`${t('Remove this record?', 'பதிவை நீக்கவா?', 'ఈ నమోదు తీసివేయాలా?', 'यह रिकॉर्ड हटाएँ?')} ${label} · ${date(row.date || row.sowing)}`)) {
+          update({ kind, id: row.id, action: 'remove' })
+        }
+      }}><Trash2 size={17} aria-hidden="true" /></button>
+  }
+  const tasks = [...farm.tasks].sort((a, b) => Number(a.done) - Number(b.done) || a.date.localeCompare(b.date))
+  const ledger = [...farm.ledger].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+  const kind = editor?.kind
+  return <>
+    <div className="trade trade-stack my-farm">
+      {farm.name && <section className="trade-panel trade-stack farm-overview">
+        <div className="trade-row">
+          <Sprout aria-hidden="true" /><h2>{farm.name}</h2>
+          <span>{labels.acres}: {farm.acres}</span>
+        </div>
+        <div className="farm-totals">
+          {Object.entries({ ...totals, balance: totals.income - totals.expense }).map(([key, value]) =>
+            <div key={key}><small>{labels[key]}</small><strong>{money(value)}</strong></div>)}
+        </div>
+        {!editor && <div className="trade-row">
+          {['crops', 'tasks', 'ledger', 'farm'].map(key => <button key={key} disabled={busy}
+            className={`trade-button${key === 'crops' ? ' trade-primary' : ''}`} onClick={() => setEditor({ kind: key })}>{labels[key]}</button>)}
+        </div>}
+      </section>}
+      {editor && <form className="trade-panel trade-stack" onSubmit={submit}>
+        <h2>{editor.id ? labels.edit : labels[kind]}</h2>
+        <div className="trade-fields">
+          {kind === 'farm' ? <>
+            <label>{t('Farm name','பண்ணை பெயர்','పొలం పేరు','खेत का नाम')}
+              <input name="name" required maxLength={80} defaultValue={farm.name} /></label>
+            <label>{labels.acres}<input name="acres" type="number" required min="0.01" max="1000000000" step="0.01" defaultValue={farm.acres} /></label>
+          </> : kind === 'crops' ? <>
+            <label>{t('Crop','பயிர்','పంట','फ़सल')}
+              <select name="crop" required defaultValue={editor.crop || ''}>
+                <option value="" disabled>{t('Select crop','பயிரைத் தேர்வு செய்க','పంట ఎంచుకోండి','फ़सल चुनें')}</option>
+                {Object.entries(names).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select></label>
+            <label>{labels.sowing}<input type="date" name="sowing" required defaultValue={editor.sowing || today} /></label>
+            <label>{labels.harvest}<input type="date" name="harvest" required defaultValue={editor.harvest} /></label>
+          </> : <>
+            <label>{t('Description','விவரம்','వివరణ','विवरण')}<input name="label" required maxLength={120} /></label>
+            <label>{t('Date','தேதி','తేదీ','तारीख')}<input type="date" name="date" required defaultValue={today} /></label>
+            {kind === 'ledger' && <>
+              <label>{t('Type','வகை','రకం','प्रकार')}<select name="type">
+                <option value="expense">{labels.expense}</option><option value="income">{labels.income}</option>
+              </select></label>
+              <label>{t('Amount','தொகை','మొత్తం','राशि')} (₹)<input type="number" name="amount" required min="0.01" step="0.01" max="1000000000" /></label>
+            </>}
+          </>}
+        </div>
+        <div className="trade-row">
+          <button disabled={busy} className="trade-button trade-primary">{t('Save','சேமி','సేవ్','सहेजें')}</button>
+          {farm.name && <button type="button" disabled={busy} className="trade-button" onClick={() => setEditor(null)}>{t('Cancel','ரத்து','రద్దు','रद्द करें')}</button>}
+        </div>
+      </form>}
+      <Failure error={error} />
+      {farm.name && <>
+        <h2>{t('Crop timeline','பயிர் காலவரிசை','పంట కాలక్రమం','फ़सल समयरेखा')} ({farm.crops.length})</h2>
+        {!!farm.crops.length && <div className="trade-grid">{farm.crops.map(row => {
+          const start = Date.parse(row.sowing)
+          const elapsed = Math.round(100 * (Date.parse(today) - start) / (Date.parse(row.harvest) - start))
+          const percent = Math.max(0, Math.min(100, elapsed))
+          return <article className="trade-panel trade-stack" key={row.id}>
+            <div className="trade-row"><CropPicture crop={row.crop} name={names[row.crop]} /><h3>{names[row.crop]}</h3>{remove('crops', row)}</div>
+            <span>{labels.sowing}: {date(row.sowing)}</span>
+            <span>{labels.harvest}: {date(row.harvest)}</span>
+            <label>{t('Planned time elapsed','திட்டமிட்ட காலம் கடந்தது','గడిచిన ప్రణాళిక కాలం','नियोजित समय बीता')}: {percent}%
+              <progress value={percent} max="100" /></label>
+            <div className="trade-row">
+              <button className="trade-button" disabled={busy || !!editor} onClick={() => {
+                setEditor({ ...row, kind: 'crops' })
+                window.scrollTo(0, 0)
+              }}>{labels.edit}</button>
+              {aiConfigured && <button className="trade-button" aria-haspopup="dialog" onClick={() => {
+                setChatCrop(row.crop)
+                chat.current.showModal()
+              }}>{labels.assistant}</button>}
+              <Link to={`/crops?q=${encodeURIComponent(names[row.crop])}`}>{t('Crop guide','பயிர் வழிகாட்டி','పంటల గైడ్','फ़सल गाइड')}</Link>
+            </div>
+          </article>
+        })}</div>}
+        <section className="trade-panel trade-stack">
+          <h2>{t('Farm activities','பண்ணை பணிகள்','పొలం పనులు','खेत के काम')} ({tasks.filter(row => !row.done).length})</h2>
+          {tasks.map(row => <div className="trade-row farm-record" key={row.id}>
+            <label className="trade-check"><input type="checkbox" checked={row.done} disabled={busy || !!editor}
+              onChange={() => update({ kind: 'tasks', id: row.id, action: 'toggle' })} />{row.done ? <s>{row.label}</s> : row.label}</label>
+            <time dateTime={row.date}>{date(row.date)}</time>
+            {!row.done && row.date < today && <strong>{t('Overdue','தாமதம்','గడువు దాటింది','समय बीत गया')}</strong>}
+            {remove('tasks', row)}
+          </div>)}
+        </section>
+        <section className="trade-panel trade-stack">
+          <h2>{t('Farm transactions','பண்ணை பரிவர்த்தனைகள்','పొలం లావాదేవీలు','खेत के लेनदेन')} ({ledger.length})</h2>
+          {ledger.map(row => <div className="trade-row farm-record" key={row.id}>
+            <span>{row.label}</span><time dateTime={row.date}>{date(row.date)}</time>
+            <strong>{labels[row.type]}: {money(row.paise)}</strong>{remove('ledger', row)}
+          </div>)}
+        </section>
+      </>}
+    </div>
+    <div className="farm-updates"><Weather key={`${area.state}:${area.district}`} /></div>
+    {aiConfigured && <FarmChat chat={chat} crop={chatCrop} title={names[chatCrop] || labels.assistant} />}
+  </>
+}

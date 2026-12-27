@@ -7,6 +7,7 @@ CREATE TABLE users (
   phone text UNIQUE, name text NOT NULL DEFAULT '',
   state text NOT NULL DEFAULT '', district text NOT NULL DEFAULT '',
   "operatorRegisteredAt" bigint, "googleId" text UNIQUE, "suspendedAt" bigint, "profilePhoto" bytea,
+  "farmData" text,
   CONSTRAINT users_one_identity CHECK ((phone IS NULL) <> ("googleId" IS NULL))
 );
 CREATE TABLE sessions (

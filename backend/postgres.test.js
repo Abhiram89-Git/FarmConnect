@@ -74,13 +74,15 @@ test('a pre-announcement inbox can be backed up and verified before migrating', 
   t.after(() => source.close());
   await initialize(source);
   await source.exec(`SET search_path TO farmconnect;
-    ALTER TABLE users DROP COLUMN "suspendedAt", DROP COLUMN "profilePhoto";
+    ALTER TABLE users DROP COLUMN "suspendedAt", DROP COLUMN "profilePhoto", DROP COLUMN "farmData";
     ALTER TABLE order_notifications DROP COLUMN announcement, DROP COLUMN "broadcastId", ALTER COLUMN "orderId" SET NOT NULL;
     INSERT INTO users(phone) VALUES ('fictional');
     INSERT INTO demo_orders("userId",address,pin,items,total,"createdAt") VALUES (1,'Test','507001','[]',100,1000);`);
   await backup(source, root);
   await source.exec(readFileSync(join(__dirname, 'postgres-suspension.sql'), 'utf8'));
   await source.exec(readFileSync(join(__dirname, 'postgres-profile-photo.sql'), 'utf8'));
+  await source.exec(readFileSync(join(__dirname, 'postgres-my-farm.sql'), 'utf8'));
+  assert.deepEqual((await source.query('SELECT "farmData" FROM farmconnect.users')).rows, [{ farmData: null }]);
   assert.deepEqual((await source.query('SELECT "profilePhoto" FROM farmconnect.users')).rows, [{ profilePhoto: null }]);
   assert.deepEqual((await source.query('SELECT "suspendedAt" FROM farmconnect.users')).rows, [{ suspendedAt: null }]);
 });
@@ -116,6 +118,7 @@ test('PostgreSQL backup restores photos, IDs and inbox without sessions and reje
   await source.exec(`
     SET search_path TO farmconnect;
     INSERT INTO users(phone) SELECT 'test-' || n FROM generate_series(1,35) n;
+    UPDATE users SET "farmData"='{"name":"Test field"}' WHERE id=1;
     INSERT INTO sessions VALUES ('fictional',1,1800000000000);
     INSERT INTO listings("ownerId",kind,title,description,state,district,price,quantity,unit,photo)
       VALUES (1,'crop','వరి',E'first\\nsecond','Telangana','Khammam',100,'1','kg',decode('00ff','hex'));
@@ -129,6 +132,7 @@ test('PostgreSQL backup restores photos, IDs and inbox without sessions and reje
   await restore(folder, target);
   const query = async sql => (await target.query(sql)).rows;
   assert.deepEqual(await query('SELECT * FROM farmconnect.sessions'), []);
+  assert.equal((await query('SELECT "farmData" FROM farmconnect.users WHERE id=1'))[0].farmData, '{"name":"Test field"}');
   assert.deepEqual(await query(`SELECT title,description,encode(photo,'hex') AS photo FROM farmconnect.listings`),
     [{ title: 'వరి', description: 'first\nsecond', photo: '00ff' }]);
   assert.deepEqual(await query('SELECT "readAt" FROM farmconnect.order_notifications'), [{ readAt: 1800000000001 }]);

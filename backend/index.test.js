@@ -143,6 +143,8 @@ test('Google sessions are separate from phone accounts and cannot exercise phone
   const google = await login(200);
   assert.equal(google.phone, null);
   assert.equal(google.googleId, undefined);
+  await call('/my-farm', 'PATCH', { revision: 0, kind: 'farm', action: 'save', name: 'Google farm', acres: 1 });
+  assert.equal((await call('/my-farm')).name, 'Google farm');
   const profile = { name: 'Test farmer', state: 'Tamil Nadu', district: 'Salem' };
   await call('/profile', 'PUT', { ...profile, phone: claims.phone_number });
   assert.equal((await call('/session')).user.phone, null);
@@ -465,6 +467,10 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   await owner('/profile', 'PUT', { ...profile, name: 'Operator' });
   await buyer('/profile', 'PUT', profile);
   assert.equal((await buyer('/session')).user.name, profile.name);
+  await buyer('/my-farm', 'PATCH', { revision: 0, kind: 'farm', action: 'save', name: 'Test field', acres: 1.25 });
+  await buyer('/my-farm', 'PATCH', { revision: 1, kind: 'ledger', action: 'add', type: 'income', label: 'Sale', amount: 53.01, date: '2026-12-26' });
+  assert.equal((await buyer('/my-farm')).ledger[0].paise, 5301);
+  assert.equal((await owner('/my-farm')).revision, 0);
   const reviewPath = `/dealer-products/${order.productId}/reviews?pin=507001`;
   await buyer(reviewPath, 'PUT', { rating: 4, comment: 'Test' });
   const [review] = await admin('/dealer/moderation');
@@ -517,6 +523,8 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   await guest(`/listings/${listing.id}/owner-photo`, 'GET', undefined, 404);
   await guest(`/listings/${listing.id}/photo`, 'GET', undefined, 404);
   await owner('/profile', 'PUT', { ...profile, photo: null }, 403);
+  await owner('/my-farm', 'GET', undefined, 403);
+  await owner('/my-farm', 'PATCH', {}, 403);
   await buyer('/bookings', 'POST', { listingId: listing.id, startDate: '2099-01-02', hours: 1, location: 'Test' }, 404);
   await owner(`/bookings/${booking.id}`, 'PATCH', { status: 'approved' });
   assert.equal((await buyer('/bookings'))[0].status, 'approved');
@@ -806,6 +814,36 @@ test('a second app instance reads saved listings and profiles from disk', async 
   assert.equal(row.ownerName, 'Test 1');
   assert.equal(row.title, item.title);
 });
+test('private farm records validate timelines, money and concurrent edits', async t => {
+  const { login, client } = await start(t);
+  await client()('/my-farm', 'GET', undefined, 401);
+  const owner = await login(1);
+  const second = await login(1);
+  const other = await login(2);
+  const save = (revision, body, status) => owner('/my-farm', 'PATCH', { revision, action: 'add', ...body }, status);
+  await save(0, { kind: 'farm', action: 'save', name: 'Farm', acres: 2.5 });
+  const crop = { kind: 'crops', crop: 'paddy', sowing: '2026-02-10', harvest: '2026-06-15' };
+  await save(1, { ...crop, harvest: '2026-02-29' }, 400);
+  await save(1, { ...crop, harvest: crop.sowing }, 400);
+  await save(1, crop);
+  await save(2, { ...crop, crop: 'cotton' });
+  await second('/my-farm', 'PATCH', { ...crop, action: 'add', revision: 1 }, 409);
+  const task = await save(3, { kind: 'tasks', label: 'Inspect field', date: '2026-03-01' });
+  await save(4, { kind: 'tasks', id: task.tasks[0].id, action: 'toggle' });
+  const expense = { kind: 'ledger', type: 'expense', label: 'Seeds', date: '2026-02-01', amount: 100.55 };
+  await save(5, { ...expense, amount: 0.001 }, 400);
+  await save(5, expense);
+  const farm = await second('/my-farm');
+  assert.equal(farm.tasks[0].done, true);
+  assert.equal(farm.ledger[0].paise, 10055);
+  assert.equal(farm.crops.length, 2);
+  assert.equal((await other('/my-farm')).revision, 0);
+  assert.equal((await owner('/session')).user.farmData, undefined);
+  const edited = await save(6, { ...crop, action: 'edit', id: farm.crops[0].id, harvest: '2026-06-17' });
+  assert.equal(edited.crops[0].harvest, '2026-06-17');
+  assert.deepEqual((await save(7, { kind: 'ledger', action: 'remove', id: farm.ledger[0].id })).ledger, []);
+});
+
 test('profile photos persist across edits and are public only through visible listings', async t => {
   const { login, client } = await start(t);
   const owner = await login(1);

@@ -860,6 +860,26 @@ test('farm bell covers overdue through seven days, isolates users and clears com
   assert.equal((await owner('/notifications'))[1].readAt, null);
 });
 
+test('ledger tags validate on creation and can be changed or cleared without altering financial records', async t => {
+  const { login } = await start(t);
+  const owner = await login(1);
+  const save = (revision, body, status) => owner('/my-farm', 'PATCH', { revision, kind: 'ledger', ...body }, status);
+  await save(0, { kind: 'farm', action: 'save', name: 'Field', acres: 1 });
+  const row = { action: 'add', label: 'Seeds', date: '2026-03-01', type: 'expense', amount: 30.05 };
+  await save(1, { ...row, crop: 'invalid' }, 400);
+  await save(1, { ...row, category: 'invalid' }, 400);
+  const original = (await save(1, row)).ledger[0];
+  const tag = { action: 'tag', id: original.id, crop: 'paddy', category: 'seeds' };
+  await save(2, { ...tag, category: ['seeds'] }, 400);
+  await save(2, { ...tag, amount: 99, type: 'income', label: 'Other' });
+  assert.deepEqual((await owner('/my-farm')).ledger[0], { ...original, crop: 'paddy', category: 'seeds' });
+  await save(2, tag, 409);
+  const cleared = await save(3, { ...tag, crop: '', category: '' });
+  assert.deepEqual(cleared.ledger, [original]);
+  const added = await save(4, { ...row, category: 'labour' });
+  assert.equal(added.ledger[1].category, 'labour');
+});
+
 test('private farm records validate timelines, money and concurrent edits', async t => {
   const { login, client } = await start(t);
   await client()('/my-farm', 'GET', undefined, 401);

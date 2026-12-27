@@ -799,6 +799,25 @@ as schema owner. Deploy the API before the frontend. The nullable `farmData`
 column is included in account backups but not in session or listing responses.
 SQLite upgrades automatically. No additional provider keys are needed.
 
+### Farm analytics
+
+In **My Farm**, open **Farm analytics** to compare a full calendar year
+with the previous year, or a month with the preceding month. Annual charts
+use the same scale for income and expenses. The overview above the report
+always covers all dates. Profit/loss is recorded income minus expenses,
+not a verified profit statement. All dates use the transaction date.
+
+Crop and category are optional. Use **Edit tags** in Farm transactions to
+assign or clear them without changing the original transaction. Crop totals
+combine all cycles of that crop; unassigned entries remain in totals and
+are shown separately, not apportioned across crops. Category percentages
+use only the selected period's expenses. Existing records need no migration.
+
+Choose **Print / Save as PDF**, then select **Save as PDF** in your browser.
+Only the report is printed, including its comparison period; calendar entries,
+transaction descriptions and the rest of the dashboard are excluded.
+No external reporting service receives your data.
+
 ### Crop photo checks
 
 With Gemini configured, open **My Farm → Crop timeline → Check crop photo**.

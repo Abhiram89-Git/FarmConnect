@@ -8,6 +8,7 @@ import { FarmChat } from './index'
 import { Weather } from './Services'
 import CropCheck from './CropCheck'
 import FarmCalendar, { taskName, taskStage, taskStatus } from './FarmCalendar'
+import FarmAnalytics, { ledgerCategories, ledgerTotals } from './FarmAnalytics'
 
 export default function MyFarm({ refreshBell }) {
   const { t } = useFarm()
@@ -23,6 +24,7 @@ const indiaToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asi
 function Dashboard({ initial, refreshBell }) {
   const { t, lang, area, aiConfigured, aiProvider } = useFarm()
   const [farm, setFarm] = useState(initial)
+  const [analytics, setAnalytics] = useState(false)
   const { state } = useLocation()
   const [selected, select] = useState(state?.farmDate || null)
   const [editor, setEditor] = useState(initial.name ? null : { kind: 'farm' })
@@ -42,13 +44,17 @@ function Dashboard({ initial, refreshBell }) {
   const names = cropNames(t)
   const date = value => new Date(value).toLocaleDateString(`${lang}-IN`, { dateStyle: 'medium', timeZone: 'UTC' })
   const money = paise => rupees(paise / 100, lang)
-  const totals = { income: 0, expense: 0 }
-  for (const row of farm.ledger) totals[row.type] += row.paise
+  const totals = ledgerTotals(farm.ledger)
+  const categories = ledgerCategories(t)
+  const tagging = editor?.kind === 'ledger' && !!editor.id
   const labels = {
     farm: t('Farm details','பண்ணை விவரங்கள்','పొలం వివరాలు','खेत का विवरण'),
     crops: t('Add crop','பயிர் சேர்','పంట జోడించండి','फ़सल जोड़ें'),
     tasks: t('Add activity','பணி சேர்','పని జోడించండి','काम जोड़ें'),
     ledger: t('Add transaction','பரிவர்த்தனை சேர்','లావాదేవీ జోడించండి','लेनदेन जोड़ें'),
+    tags: t('Edit tags','குறிச்சொற்களை மாற்று','ట్యాగ్‌లు మార్చండి','टैग बदलें'),
+    unassigned: t('Unassigned','ஒதுக்கப்படவில்லை','కేటాయించలేదు','निर्दिष्ट नहीं'),
+    analytics: t('Farm analytics','பண்ணை பகுப்பாய்வு','పొలం విశ్లేషణ','खेत का विश्लेषण'),
     income: t('Income','வரவு','ఆదాయం','आय'),
     expense: t('Expenses','செலவு','ఖర్చులు','खर्च'),
     balance: t('Net balance','நிகர இருப்பு','నికర నిల్వ','शुद्ध शेष'),
@@ -71,8 +77,8 @@ function Dashboard({ initial, refreshBell }) {
     const fields = Object.fromEntries(new FormData(event.currentTarget))
     const { kind, id } = editor
     if (kind === 'farm') fields.acres = Number(fields.acres)
-    if (kind === 'ledger') fields.amount = Number(fields.amount)
-    update({ ...fields, kind, id, action: kind === 'farm' ? 'save' : id ? 'edit' : 'add' })
+    if (kind === 'ledger' && !tagging) fields.amount = Number(fields.amount)
+    update({ ...fields, kind, id, action: tagging ? 'tag' : kind === 'farm' ? 'save' : id ? 'edit' : 'add' })
   }
   function remove(kind, row) {
     const label = kind === 'tasks' ? taskName(row, t) : row.label || names[row.crop]
@@ -101,10 +107,11 @@ function Dashboard({ initial, refreshBell }) {
         {!editor && <div className="trade-row">
           {['crops', 'tasks', 'ledger', 'farm'].map(key => <button key={key} disabled={busy}
             className={`trade-button${key === 'crops' ? ' trade-primary' : ''}`} onClick={() => setEditor({ kind: key })}>{labels[key]}</button>)}
+          <button className="trade-button" aria-expanded={analytics} onClick={() => setAnalytics(!analytics)}>{labels.analytics}</button>
         </div>}
       </section>}
       {editor && <form className="trade-panel trade-stack" onSubmit={submit}>
-        <h2>{editor.id ? labels.edit : labels[kind]}</h2>
+        <h2>{tagging ? `${labels.tags} · ${editor.label}` : editor.id ? labels.edit : labels[kind]}</h2>
         <div className="trade-fields">
           {kind === 'farm' ? <>
             <label>{t('Farm name','பண்ணை பெயர்','పొలం పేరు','खेत का नाम')}
@@ -118,7 +125,7 @@ function Dashboard({ initial, refreshBell }) {
               </select></label>
             <label>{labels.sowing}<input type="date" name="sowing" required defaultValue={editor.sowing || today} /></label>
             <label>{labels.harvest}<input type="date" name="harvest" required defaultValue={editor.harvest} /></label>
-          </> : <>
+          </> : tagging ? <strong>{date(editor.date)} · {labels[editor.type]}: {money(editor.paise)}</strong> : <>
             <label>{t('Description','விவரம்','వివరణ','विवरण')}<input name="label" required maxLength={120} /></label>
             <label>{t('Date','தேதி','తేదీ','तारीख')}<input type="date" name="date" required defaultValue={kind === 'tasks' && selected ? selected : today} /></label>
             {kind === 'ledger' && <>
@@ -128,6 +135,20 @@ function Dashboard({ initial, refreshBell }) {
               <label>{t('Amount','தொகை','మొత్తం','राशि')} (₹)<input type="number" name="amount" required min="0.01" step="0.01" max="1000000000" /></label>
             </>}
           </>}
+          {kind === 'ledger' && <>
+            <label>{t('Crop (optional)','பயிர் (விருப்பம்)','పంట (ఐచ్ఛికం)','फ़सल (वैकल्पिक)')}
+              <select name="crop" defaultValue={editor.crop || ''}>
+                <option value="">{labels.unassigned}</option>
+                {Object.entries(names).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            <label>{t('Category (optional)','வகை (விருப்பம்)','వర్గం (ఐచ్ఛికం)','श्रेणी (वैकल्पिक)')}
+              <select name="category" defaultValue={editor.category || ''}>
+                <option value="">{labels.unassigned}</option>
+                {Object.entries(categories).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+          </>}
         </div>
         <div className="trade-row">
           <button disabled={busy} className="trade-button trade-primary">{t('Save','சேமி','సేవ్','सहेजें')}</button>
@@ -136,6 +157,7 @@ function Dashboard({ initial, refreshBell }) {
       </form>}
       <Failure error={error} />
       {farm.name && <>
+        {analytics && <FarmAnalytics ledger={ledger} name={farm.name} today={today} labels={labels} categories={categories} names={names} />}
         <FarmCalendar tasks={farm.tasks} today={today} selected={selected} select={select} disabled={busy || !!editor}
           add={() => { setEditor({ kind: 'tasks' }); window.scrollTo(0, 0) }} />
         <section className="trade-panel trade-stack">
@@ -183,8 +205,13 @@ function Dashboard({ initial, refreshBell }) {
         <section className="trade-panel trade-stack">
           <h2>{t('Farm transactions','பண்ணை பரிவர்த்தனைகள்','పొలం లావాదేవీలు','खेत के लेनदेन')} ({ledger.length})</h2>
           {ledger.map(row => <div className="trade-row farm-record" key={row.id}>
-            <span>{row.label}</span><time dateTime={row.date}>{date(row.date)}</time>
-            <strong>{labels[row.type]}: {money(row.paise)}</strong>{remove('ledger', row)}
+            <span>{row.label}<br /><small>{names[row.crop] || labels.unassigned} · {categories[row.category] || labels.unassigned}</small></span>
+            <time dateTime={row.date}>{date(row.date)}</time>
+            <strong>{labels[row.type]}: {money(row.paise)}</strong>
+            <button className="trade-button" disabled={busy || !!editor} aria-label={`${labels.tags} · ${row.label}`} onClick={() => {
+              setEditor({ ...row, kind: 'ledger' })
+              window.scrollTo(0, 0)
+            }}>{labels.tags}</button>{remove('ledger', row)}
           </div>)}
         </section>
       </>}

@@ -104,6 +104,35 @@ test('My Farm shows personal totals and opens crop chat without sending records'
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/chat')).toBe(false);
 });
 
+test('farm analytics separates unassigned costs and compares January with December', async () => {
+  window.history.replaceState({}, '', '/my-farm');
+  const farm = { name: 'Field', acres: 1, revision: 5, crops: [], tasks: [], ledger: [
+    { id: 2, type: 'income', label: 'Sale', crop: 'paddy', paise: 50055, date: '2025-12-31' },
+    { id: 3, type: 'expense', label: 'Fuel', paise: 2000, date: '2026-01-02' },
+    { id: 4, type: 'expense', label: 'Sowing', crop: 'paddy', category: 'seeds', paise: 6000, date: '2026-01-03' },
+    { id: 5, type: 'income', label: 'Sale', crop: 'paddy', paise: 10005, date: '2026-02-01' }
+  ] };
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: { id: 1 } });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/notifications') return json([]);
+    if (url === '/api/my-farm') return json(farm);
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Farm analytics' }));
+  const report = within(screen.getByRole('region', { name: 'Farm analytics' }));
+  expect(report.getByText('₹20.05')).toBeVisible();
+  expect(report.getByText('₹40.05')).toBeVisible();
+  expect(report.getByText('₹60 · 75.0%')).toBeVisible();
+  expect(report.getAllByText('Unassigned')).toHaveLength(2);
+  fireEvent.change(report.getByLabelText('Month'), { target: { value: '01' } });
+  expect(report.getByText('Previous period · December 2025')).toBeVisible();
+  expect(report.getByText('-₹80')).toBeVisible();
+  expect(report.queryByText('₹100.05')).not.toBeInTheDocument();
+  expect(report.getAllByText('₹500.55')).toHaveLength(2);
+});
+
 test('farm bell opens the matching calendar day and date selection prefills a new activity', async () => {
   window.history.replaceState({}, '', '/notifications');
   const task = { id: '2:harvest', crop: 'paddy', activity: 'harvest', date: '2028-02-29', done: false };

@@ -55,6 +55,14 @@ function amount(value) {
   return value;
 }
 
+function ledgerTags({ crop = '', category = '' }) {
+  const categories = ['sales', 'seeds', 'fertilizer', 'protection', 'labour', 'equipment', 'irrigation', 'transport', 'other'];
+  if ((crop !== '' && !crops.includes(crop)) || (category !== '' && !categories.includes(category))) {
+    fail(400, 'Choose a valid crop and category.');
+  }
+  return { ...(crop && { crop }), ...(category && { category }) };
+}
+
 function entry(kind, body, id) {
   if (kind === 'crops') {
     const { crop, sowing, harvest } = body;
@@ -67,7 +75,7 @@ function entry(kind, body, id) {
   const label = text(body.label, 'description', 120);
   if (kind === 'tasks') return { id, label, date, done: false };
   if (!['income', 'expense'].includes(type)) fail(400, 'Choose income or expense.');
-  return { id, label, date, type, paise: Math.round(amount(body.amount) * 100) };
+  return { id, label, date, type, paise: Math.round(amount(body.amount) * 100), ...ledgerTags(body) };
 }
 
 module.exports = function registerFarm(app, db, requireUser) {
@@ -105,6 +113,9 @@ module.exports = function registerFarm(app, db, requireUser) {
         if (action === 'remove') {
           rows.splice(index, 1);
           if (kind === 'crops') retireCycle(farm, id);
+        } else if (kind === 'ledger' && action === 'tag') {
+          const { label, date, type, paise } = rows[index];
+          rows[index] = { id, label, date, type, paise, ...ledgerTags(req.body) };
         } else if (kind === 'tasks' && action === 'toggle') {
           rows[index].done = !rows[index].done;
           delete rows[index].readStage;

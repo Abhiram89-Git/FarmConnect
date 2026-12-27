@@ -17,7 +17,7 @@ export default function CropCheck({ crop }) {
   </>
 }
 
-function PhotoForm({ crop }) {
+export function PhotoForm({ crop }) {
   const { t, lang } = useFarm()
   const { busy, error, run } = useAction()
   const [photo, setPhoto] = useState('')

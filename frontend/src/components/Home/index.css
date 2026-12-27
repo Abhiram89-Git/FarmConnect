@@ -69,27 +69,112 @@ body.dark-mode .farm-report .farm-loss { color: #ffaca4; }
 .farm-dot.done { background: #149763; }
 
 .farm-finder {
-  margin-bottom: 20px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 28%;
-  align-items: center;
-  gap: 24px;
-  background:
-    radial-gradient(ellipse 62% 68% at 105% 115%, #badd52 49%, transparent 50%),
-    radial-gradient(ellipse 83% 64% at 78% 122%, #38b879 49%, transparent 50%),
-    linear-gradient(115deg, #064636, #047b55 68%, #049589);
+  position: relative;
+  z-index: 2;
+  background: #063b2c;
   box-shadow: 0 8px 22px #00644820;
   color: #fff;
   border-radius: 24px;
-  padding: clamp(20px, 3vw, 38px);
+  padding: clamp(22px, 3vw, 38px);
 }
-
+.home-landscape, .farm-finder::before {
+  position: absolute; inset: 0 0 0 auto; width: 58%; height: 100%; object-fit: cover;
+  object-position: 70% 58%; border-radius: inherit; pointer-events: none;
+}
+.farm-finder::before {
+  content: ''; z-index: 1;
+  background: linear-gradient(90deg, #063b2c, #063b2caa 28%, #042d1820 90%);
+}
+.home-welcome { position: relative; z-index: 2; max-width: 650px; width: 62%; }
+.home-welcome time { display: block; color: var(--gold); font-size: .9rem; font-weight: 650; margin-bottom: 5px; }
+.farm-finder .farm-location { margin: 0 0 12px; }
+.farm-finder .farm-location svg { color: var(--gold); flex-shrink: 0; }
+.farm-app .farm-finder :is(button,select):focus-visible { outline-color: var(--gold); }
+.home-actions {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px; margin: 16px 0 22px;
+}
+.home-dashboard .home-actions > * {
+  padding: 14px 6px; display: flex; align-items: center; justify-content: center;
+  gap: 9px; text-decoration: none; border: 1px solid var(--line); background: var(--surface);
+  border-radius: 16px; color: var(--ink); font-weight: 650; font-size: .95rem; text-align: center;
+  box-shadow: var(--shadow); min-width: 0; overflow-wrap: anywhere;
+}
+.home-actions svg { color: var(--green); flex-shrink: 0; }
+.home-dashboard .home-actions > :first-child { background: var(--gold); border-color: var(--harvest); color: #17382b; }
+.home-actions > :first-child svg { color: inherit; }
+.home-dashboard .home-actions > :last-child { background: #075337; color: white; border-color: #075337; }
+.home-actions > :last-child svg { color: var(--gold); }
+.home-actions > [aria-expanded="true"] { outline: 2px solid var(--green); }
+.home-scan { margin-bottom: 18px; }
+.home-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 18px; margin-bottom: 18px; }
+.home-overview .farm-updates { margin: 0; min-width: 0; }
+.home-overview .weather-card { height: 100%; }
+.home-overview .weather-report .weather-metrics { grid-column: 1 / -1; }
+.home-overview .weather-report .weather-current { grid-column: 1 / -1; }
+.home-dashboard .home-farm, .home-dashboard .home-markets {
+  padding: clamp(16px, 2vw, 24px); display: grid; align-content: start; gap: 12px;
+}
+.home-dashboard .home-farm { background: linear-gradient(130deg, var(--surface), var(--surface-soft)); }
+.home-dashboard .home-start { display: grid; gap: 14px; justify-items: start; }
+.farm-app .home-dashboard :is(.home-section-link, .home-start) h2 {
+  display: flex; align-items: center; margin: 0; gap: 9px; font-size: 1.23rem; min-width: 0;
+}
+.home-section-link, .home-task { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+.home-section-link { justify-content: space-between; }
+.home-dashboard :is(.home-section-link, .home-start, .home-task) svg { color: var(--green); flex-shrink: 0; }
+.home-dashboard .home-start a svg { color: inherit; }
+.home-task { padding: 10px 0 0; border-top: 1px solid var(--line); font-size: .94rem; }
+.home-task span { flex: 1; min-width: 0; }
+.home-task time { color: var(--muted); font-size: .88em; }
+.home-dashboard :is(.home-section-link, .home-task):hover { text-decoration: underline; }
+.home-counts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 0; gap: 8px; }
+.home-counts div { display: flex; flex-direction: column; }
+.home-counts dt, .home-markets small, .home-start p { color: var(--muted); }
+.home-counts dt { font-size: .9em; }
+.home-counts dd { color: var(--green); margin: 0; font-weight: 750; font-size: 1.6em; order: -1; }
+.home-quotes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,225px),1fr)); gap: 12px; }
+.home-quotes article {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 12px;
+  border-inline-start: 3px solid var(--harvest); padding: 10px 14px; background: var(--page); border-radius: 10px;
+}
+.home-quotes b, .home-dashboard .home-more { color: var(--green); }
+.home-quotes time { font-size: .85em; text-align: end; }
+.home-products h2 { margin-bottom: 3px; }
+.home-products > div { margin-top: 10px; }
+.home-products.shop-shelf a { flex: 1 0 min(232px, 95%); }
+.home-skeleton {
+  height: 155px; border-radius: 12px;
+  background: linear-gradient(110deg,var(--line) 30%,var(--surface) 50%,var(--line) 70%);
+  background-size: 240% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-skeleton { animation: home-pulse 1.5s ease infinite; }
+}
+@keyframes home-pulse { to { background-position: -180% 0; } }
+@media (max-width: 1050px) {
+  .home-dashboard .home-actions > * { flex-direction: column; gap: 5px; }
+}
+@media (max-width: 850px) {
+  .home-overview { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .home-welcome { width: 80%; }
+}
+@media (max-width: 680px) {
+  .home-welcome { width: 100%; }
+  .home-landscape, .farm-finder::before { width: 100%; }
+  .farm-finder::before { background: linear-gradient(105deg,#042f23f7,#042f23b3 72%,#05241580); }
+  .home-actions { grid-template-columns: repeat(3, minmax(0,1fr)); margin: 12px 0; gap: 8px; }
+  .home-dashboard .home-actions > * { padding: 10px 4px; font-size: .88rem; line-height: 1.35; }
+}
+@media (max-width: 420px) {
+  .large-text .home-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
 .farm-heading {
   display: flex;
   gap: 12px;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
 }
 
 .farm-app .site-main .farm-finder h1 {
@@ -133,8 +218,8 @@ body.dark-mode .farm-report .farm-loss { color: #ffaca4; }
 }
 
 .farm-app .site-main .farm-updates .weather-card {
-  --surface-soft: color-mix(in srgb, var(--sky) 12%, var(--surface));
-  --line: color-mix(in srgb, var(--sky) 24%, var(--surface));
+  --surface-soft: color-mix(in srgb, var(--harvest) 10%, var(--surface));
+  --line: color-mix(in srgb, var(--harvest) 24%, var(--surface));
   background: linear-gradient(130deg, var(--surface-soft), var(--surface) 65%);
   margin: 0;
   padding: 16px;
@@ -164,7 +249,7 @@ body.dark-mode .farm-report .farm-loss { color: #ffaca4; }
 .farm-home .weather-controls > button { display: inline-flex; align-items: center; gap: 6px; }
 .farm-updates .weather-report h3,
 .farm-updates .weather-report summary {
-  color: color-mix(in srgb, var(--sky) 44%, var(--ink));
+  color: var(--green);
 }
 
 .weather-metrics > div:nth-child(1) { --accent: var(--sky); }
@@ -286,16 +371,15 @@ body.dark-mode .farm-report .farm-loss { color: #ffaca4; }
 .weather-metrics > div { display: flex; flex-direction: column; justify-content: space-between; }
 .weather-metrics strong { color: var(--ink); font-size: 1rem; margin-top: 4px; }
 .farm-home .guide-heading { font-size: 1.2rem; margin: 24px 0 14px; }
-.feature-btn:nth-child(1) { --accent: var(--harvest); }
-.feature-btn:nth-child(2) { --accent: var(--leaf); }
-.feature-btn:nth-child(3) { --accent: var(--coral); }
-.feature-btn:nth-child(4) { --accent: var(--sky); }
-.feature-btn:nth-child(5) { --accent: #ed741e; }
-.feature-btn:nth-child(6) { --accent: var(--berry); }
-.feature-btn:nth-child(7) { --accent: var(--lagoon); }
+.feature-btn { --accent: #088452; }
+.feature-btn:nth-child(3n) { --accent: #bc7910; }
 
 .farm-app .site-main .farm-home .feature-btn {
   position: relative;
+  flex-direction: row;
+  justify-content: flex-start;
+  padding: 12px 30px 12px 12px;
+  text-align: left;
   --green: color-mix(in srgb, var(--accent) 42%, var(--ink));
   --surface-soft: color-mix(in srgb, var(--accent) 22%, var(--surface));
   --line: color-mix(in srgb, var(--accent) 32%, var(--surface));
@@ -317,8 +401,8 @@ body.dark-mode .farm-report .farm-loss { color: #ffaca4; }
 
 .farm-app .site-main .farm-home .feature-btn .feature-action {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: calc(50% - 9px);
+  right: 9px;
   width: 18px;
   height: 18px;
   padding: 0;
@@ -395,22 +479,6 @@ body.dark-mode .farm-report .farm-loss { color: #ffaca4; }
   text-underline-offset: 3px;
 }
 
-.farm-home .chat-launch {
-  position: fixed;
-  z-index: 90;
-  bottom: calc(20px + env(safe-area-inset-bottom));
-  right: 18px;
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  border: 2px solid var(--surface);
-  background: linear-gradient(135deg, #008774, #155dc5);
-  color: white;
-  box-shadow: 0 5px 20px #0067a73d;
-}
-
 .farm-chat {
   position: fixed;
   inset: auto 16px 16px auto;
@@ -479,10 +547,6 @@ body.dark-mode .farm-report .farm-loss { color: #ffaca4; }
 .farm-chat .farm-log p { margin: 12px 10% 0 0; color: var(--ink); }
 .farm-chat .farm-log p:nth-child(odd) { margin-right: 0; }
 
-@media (max-width: 850px) {
-  .farm-home .chat-launch { bottom: calc(86px + env(safe-area-inset-bottom)); }
-}
-
 .farm-home .farm-log p:nth-child(odd) {
   background: var(--page);
   margin-left: 10%;
@@ -495,7 +559,10 @@ body.dark-mode .farm-report .farm-loss { color: #ffaca4; }
 }
 
 @media (max-width: 680px) {
-  .farm-finder { grid-template-columns: minmax(0, 1fr); padding: 16px; border-radius: 16px; }
-  .farm-finder .field-illustration { display: none; }
+  .farm-finder { padding: 16px; border-radius: 18px; }
   .farm-app .farm-home .feature-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .farm-app .site-main .farm-home .feature-btn { flex-direction: column; text-align: center; padding: 12px 8px; }
+  .farm-app .site-main .farm-home .feature-btn .feature-action { top: 9px; }
 }

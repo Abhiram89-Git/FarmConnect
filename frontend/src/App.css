@@ -1,19 +1,20 @@
 .farm-app {
-  --page: #f6faf4;
-  --surface: #ffffff;
-  --surface-soft: #e1f6eb;
-  --ink: #203d31;
-  --muted: #59695e;
-  --green: #087448;
-  --green-hover: #045838;
-  --harvest: #ed970a;
+  --page: #f8f7f0;
+  --surface: #fffefa;
+  --surface-soft: #e8f3e9;
+  --ink: #15392e;
+  --muted: #53665d;
+  --green: #086540;
+  --green-hover: #054a32;
+  --harvest: #e8a123;
+  --gold: #ffcf68;
   --sky: #168ae2;
   --berry: #9659dc;
   --coral: #ee535b;
   --leaf: #14aa64;
   --lagoon: #00a699;
-  --line: #dce5d8;
-  --shadow: 0 6px 24px #203d3109;
+  --line: #dce4d8;
+  --shadow: 0 2px 4px #12372404, 0 8px 24px #12372409;
   --bg-white: var(--surface);
   --bg-light: var(--surface-soft);
   --text-dark: var(--ink);
@@ -23,20 +24,21 @@
   --shadow-lg: 0 12px 32px #203d3112;
   --transition: background 160ms ease, border-color 160ms ease;
   min-height: 100dvh;
-  background: var(--page);
+  background: linear-gradient(180deg, var(--surface-soft), transparent 360px), var(--page);
   color: var(--ink);
 }
 
 body.dark-mode .farm-app {
-  --page: #14251e;
-  --surface: #1d3128;
-  --surface-soft: #293e32;
+  --page: #0f201a;
+  --surface: #192e25;
+  --surface-soft: #243d30;
   --ink: #edf4e9;
   --muted: #b7c8bb;
   --green: #80e6ad;
   --green-hover: #c1e6b9;
   --line: #3a5142;
   --shadow: 0 6px 24px #00000014;
+  color-scheme: dark;
 }
 
 .farm-app a {
@@ -120,11 +122,13 @@ body.dark-mode .farm-app {
   z-index: 100;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  margin-bottom: 20px;
 }
 
 .site-header-inner {
   max-width: 1440px;
-  min-height: 88px;
+  min-height: 76px;
   margin: 0 auto;
   padding: 14px 32px;
   display: flex;
@@ -153,7 +157,7 @@ body.dark-mode .farm-app {
 
 .brand-accent {
   color: var(--green);
-  font-weight: 450;
+  font-weight: 650;
 }
 
 .site-brand small {
@@ -168,7 +172,10 @@ body.dark-mode .farm-app {
 .site-navigation {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  padding: 4px;
+  background: var(--page);
+  border-radius: 18px;
 }
 
 .site-nav-link {
@@ -178,7 +185,7 @@ body.dark-mode .farm-app {
   gap: 7px;
   min-height: 44px;
   padding: 10px 13px;
-  border-radius: 9px;
+  border-radius: 14px;
   text-decoration: none;
   font-size: 14px;
   font-weight: 600;
@@ -189,24 +196,17 @@ body.dark-mode .farm-app {
   color: var(--muted);
 }
 
-.site-nav-link[href="/"] { --accent: var(--leaf); }
-.site-nav-link[href="/fertilizers"] { --accent: var(--sky); }
-.site-nav-link[href="/marketplace"] { --accent: var(--harvest); }
-.site-nav-link[href="/tools"] { --accent: var(--berry); }
-
-.site-nav-link svg {
-  color: color-mix(in srgb, var(--accent) 65%, var(--ink));
-}
-
-.farm-app .site-nav-link:hover,
-.farm-app .site-nav-link.is-active {
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
-  color: var(--ink);
+.farm-app .site-nav-link:hover {
+  background: var(--surface-soft);
+  color: var(--green);
 }
 
 .farm-app .site-nav-link.is-active {
-  box-shadow: inset 0 -3px var(--accent);
+  background: #075337;
+  color: white;
+  box-shadow: 0 2px 6px #053d3321;
 }
+.site-nav-link.is-active svg { color: var(--gold); }
 
 .farm-app .site-header .text-size {
   background: color-mix(in srgb, var(--harvest) 24%, var(--surface));
@@ -214,12 +214,12 @@ body.dark-mode .farm-app {
 }
 
 .farm-app .account-links a[href="/cart"] {
-  background: color-mix(in srgb, var(--coral) 14%, var(--surface));
-  color: color-mix(in srgb, var(--coral) 55%, var(--ink));
+  background: color-mix(in srgb, var(--gold) 25%, var(--surface));
+  color: var(--ink);
 }
 
 .farm-location > svg {
-  color: color-mix(in srgb, var(--coral) 75%, var(--ink));
+  color: var(--green);
 }
 
 .notification-list { max-width: 760px; margin: auto; }
@@ -246,7 +246,7 @@ a.notification-row:hover strong { text-decoration: underline; }
 .account-links :is(select, a), .voice-field .voice-toggle {
   min-height: 44px;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--surface-soft);
   color: var(--green);
@@ -463,6 +463,26 @@ a.notification-row:hover strong { text-decoration: underline; }
 .farm-app .site-main h2 {
   font-size: clamp(1.25rem, 2.2vw, 1.65rem);
   letter-spacing: -0.6px;
+}
+.farm-app .site-main :is(h1,h2,h3):not(:lang(en)) { letter-spacing: normal; line-height: 1.45; }
+.farm-app :is(.trade-panel, .account-panel, .mandi-card) { border-radius: 20px; box-shadow: var(--shadow); }
+.farm-app .trade :is(.trade-primary, .trade-button) { border-radius: 12px; }
+.farm-app .trade-empty {
+  background: linear-gradient(110deg, var(--surface-soft), var(--surface));
+  border-color: color-mix(in srgb, var(--green) 30%, var(--line));
+}
+.farm-app .trade-error { border-inline-start: 4px solid #bf572b; }
+body.dark-mode .trade-error { color: #ffddc9; background: #432b21; }
+@media (prefers-reduced-motion: no-preference) {
+  .farm-app :is(.trade-button, .site-nav-link, .home-actions > *, .feature-btn, .shop-shelf a) {
+    transition: var(--transition), box-shadow 160ms ease, translate 160ms ease;
+  }
+  @media (hover: hover) {
+    .farm-app :is(.trade-button:enabled, .home-actions > *, .feature-btn, .shop-shelf a):hover {
+      translate: 0 -2px;
+      box-shadow: var(--shadow-lg);
+    }
+  }
 }
 
 .farm-app .eyebrow {
@@ -1502,6 +1522,7 @@ a.notification-row:hover strong { text-decoration: underline; }
 }
 
 @media (max-width: 850px) {
+  .site-header { margin-bottom: 12px; }
   html {
     scroll-padding-top: 84px;
   }
@@ -1536,6 +1557,7 @@ a.notification-row:hover strong { text-decoration: underline; }
     gap: 2px;
     padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
+    border-radius: 18px 18px 0 0;
     background: var(--surface);
     box-shadow: 0 -4px 24px #203d310a;
   }
@@ -1543,9 +1565,9 @@ a.notification-row:hover strong { text-decoration: underline; }
   .site-nav-link {
     min-width: 44px;
     min-height: 48px;
-    padding: 5px 0;
+    padding: 6px 2px;
     gap: 4px;
-    border-radius: 8px;
+    border-radius: 12px;
     font-size: 13px;
     letter-spacing: normal;
     overflow-wrap: anywhere;
@@ -1560,7 +1582,6 @@ a.notification-row:hover strong { text-decoration: underline; }
 
   .farm-app.large-text .site-main { padding-bottom: calc(124px + env(safe-area-inset-bottom)); }
   .farm-app.large-text .site-nav-link { font-size: 14px; }
-  .farm-app.large-text .chat-launch { bottom: calc(108px + env(safe-area-inset-bottom)); }
   .farm-app .site-main :is(input, select, textarea) { font-size: max(1rem, 16px); }
 
   .page-intro {
@@ -1729,7 +1750,7 @@ a.notification-row:hover strong { text-decoration: underline; }
   .site-header-inner:has(a[href="/notifications"]) { padding-inline: 6px; }
   .account-links:has(a[href="/notifications"]) { gap: 4px; }
   .account-links:has(a[href="/notifications"]) select { width: 76px; padding-inline: 3px; }
-  .brand-mark { display: none; }
+  .brand-mark { width: 32px; height: 32px; }
   .site-brand { font-size: 18px; }
   .account-links select { max-width: 96px; }
   .account-panel h1 { font-size: 1.2rem; }

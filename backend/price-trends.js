@@ -67,6 +67,39 @@ async function priceHistory(db, item) {
   return { today: end, points: points.sort((a, b) => a.date.localeCompare(b.date)) }
 }
 
+async function marketHighlights(db, state, district) {
+  const start = Date.parse(today()) - 6 * day
+  const prefix = `mandi:${state}:%`
+  if (db.postgres) {
+    // Keep statewide JSON on the database server; return only three local quotes.
+    return db.prepare(`WITH quotes AS (
+      SELECT payload::json->>'date' AS date, entry.key::json AS series, entry.value::float8 AS modal
+      FROM mandi_snapshots, LATERAL json_each_text(payload::json->'prices') AS entry
+      WHERE name LIKE ? AND "fetchedAt">=? AND payload::json->>'date'>=?
+        AND entry.value IS NOT NULL AND (?='' OR entry.key::json->>3=?)
+    ), latest AS (
+      SELECT DISTINCT ON (series->>0) series->>0 AS commodity, series->>1 AS variety,
+        series->>2 AS grade, series->>3 AS district, series->>4 AS market, modal, date
+      FROM quotes ORDER BY series->>0, date DESC, series::text
+    ) SELECT * FROM latest ORDER BY date DESC, commodity LIMIT 3`)
+      .all(prefix, start, new Date(start).toISOString().slice(0, 10), district, district)
+  }
+  const saved = await db.prepare('SELECT payload FROM mandi_snapshots WHERE name LIKE ? AND "fetchedAt">=?')
+    .all(prefix, start)
+  const reports = saved.map(row => JSON.parse(row.payload)).filter(row => Date.parse(row.date) >= start)
+    .sort((a, b) => b.date.localeCompare(a.date))
+  const highlights = new Map()
+  for (const { date, prices } of reports) {
+    for (const [key, modal] of Object.entries(prices)) {
+      const [commodity, variety, grade, place, market] = JSON.parse(key)
+      if (!modal || (district && place !== district) || highlights.has(commodity)) continue
+      highlights.set(commodity, { commodity, variety, grade, district: place, market, modal, date })
+      if (highlights.size === 3) return [...highlights.values()]
+    }
+  }
+  return [...highlights.values()]
+}
+
 async function priceReminders(db, farm, date) {
   const watches = (farm.watches || []).filter(row => row.target)
   if (!watches.length || !process.env.DATA_GOV_IN_API_KEY?.trim()) return []
@@ -99,4 +132,4 @@ async function priceReminders(db, farm, date) {
   return alerts
 }
 
-module.exports = { collectPrices, priceHistory, priceReminders, selection, seriesKey }
+module.exports = { collectPrices, priceHistory, priceReminders, marketHighlights, selection, seriesKey }

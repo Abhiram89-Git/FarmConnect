@@ -105,6 +105,16 @@ function entry(kind, body, id) {
 
 module.exports = function registerFarm(app, db, requireUser) {
   const read = db.prepare('SELECT "farmData" FROM users WHERE id=?');
+  app.get('/api/my-farm/summary', requireUser, async (req, res) => {
+    const farm = decode((await read.get(req.user.id)).farmData);
+    const today = todayInIndia();
+    const tasks = farm.tasks.filter(row => !row.done).sort((a, b) => a.date.localeCompare(b.date));
+    res.set('Cache-Control', 'private, no-store').json({
+      name: farm.name, acres: farm.acres,
+      active: farm.crops.filter(row => row.sowing <= today && row.harvest >= today).length,
+      pending: tasks.length, tasks: tasks.slice(0, 2)
+    });
+  });
   app.get('/api/price-watches', requireUser, async (req, res) => {
     const { revision, watches = [] } = decode((await read.get(req.user.id)).farmData);
     res.json({ revision, watches });

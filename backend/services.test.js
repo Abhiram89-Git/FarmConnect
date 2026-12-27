@@ -210,6 +210,11 @@ test('shared price history uses observation days, exact grades and complete stat
     { date: day(30), modal: 2970 }, { date: day(7), modal: 2993 }, { date: day(0), modal: 3020 }
   ])
   assert.equal((await get('/prices/history?state=Tamil+Nadu')).status, 400)
+  const highlights = await (await get('/market-highlights?state=Tamil+Nadu&district=Salem')).json()
+  assert.equal(highlights.length, 1)
+  assert.equal(highlights[0].modal, 3020)
+  assert.equal(highlights[0].date, day(0))
+  assert.deepEqual(await (await get('/market-highlights?state=Tamil+Nadu&district=Erode')).json(), [])
   assert.equal(provider.mock.callCount(), 3)
 })
 

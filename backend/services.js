@@ -1,6 +1,6 @@
 const { rateLimit } = require('express-rate-limit')
 const { districtName, districts } = require('./telangana')
-const { collectPrices, priceHistory, selection } = require('./price-trends')
+const { collectPrices, priceHistory, marketHighlights, selection } = require('./price-trends')
 const languages = { en: 'English', ta: 'Tamil', te: 'Telugu', hi: 'Hindi' }
 const farmingOnly = {
   en: 'I can only help with farming. What crop, livestock or farm issue are you working on?',
@@ -306,6 +306,11 @@ function registerReports(app) {
   }
   app.get('/api/prices/states', async (req, res) => {
     res.json(await priceStates())
+  })
+  app.get('/api/market-highlights', async (req, res) => {
+    const { state, district } = req.query
+    if (!states.includes(state) || !process.env.DATA_GOV_IN_API_KEY?.trim()) return res.json([])
+    res.json(await marketHighlights(db, state, district ? districtName(state, text(district)) : ''))
   })
   app.get('/api/prices/history', async (req, res) => {
     const item = selection(req.query, states)

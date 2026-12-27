@@ -48,7 +48,7 @@ afterEach(() => {
   document.body.classList.remove('dark-mode');
 });
 
-test('home focuses on farm tasks without requesting mandi prices', async () => {
+test('home keeps shopping one tap away and moves My Farm into the main navigation', async () => {
   window.history.replaceState({}, '', '/');
   render(<App />);
   await screen.findByRole('link', { name: 'Sign in' });
@@ -57,9 +57,10 @@ test('home focuses on farm tasks without requesting mandi prices', async () => {
   expect(global.fetch.mock.calls.some(([url]) => url.startsWith('/api/prices'))).toBe(false);
   expect(screen.queryByRole('link', { name: /^(More|Sell crops|Buy crops|Rent equipment|Fertilizers & pesticides)$/ })).not.toBeInTheDocument();
   const tabs = within(screen.getByRole('navigation')).getAllByRole('link');
-  expect(tabs.map(tab => tab.textContent)).toEqual(['Home', 'Fertilizers', 'Buy/Sell Crops', 'Tools']);
+  expect(tabs.map(tab => tab.textContent)).toEqual(['Home', 'Market', 'My Farm', 'Tools']);
+  expect(screen.getByRole('link', { name: 'Shop' })).toHaveAttribute('href', '/fertilizers');
   const weather = screen.getByRole('heading', { level: 2, name: 'Local weather' });
-  expect(screen.getByRole('link', { name: 'Community' }).compareDocumentPosition(weather) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(weather.compareDocumentPosition(screen.getByRole('link', { name: 'Community' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Dark mode' }));
   expect(document.body).toHaveClass('dark-mode');
   expect(localStorage.getItem('darkMode')).toBe('true');
@@ -68,7 +69,6 @@ test('home focuses on farm tasks without requesting mandi prices', async () => {
   fireEvent.click(schemes);
   expect(schemes).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByRole('region', { name: 'Government schemes' })).toHaveAttribute('id', schemes.getAttribute('aria-controls'));
-  expect(screen.getByRole('region', { name: 'Government schemes' }).compareDocumentPosition(weather) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByText('Soil Health Card')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /New farmer registration/ })).toHaveAttribute('href', 'https://pmkisan.gov.in/RegistrationFormupdated.aspx');
   expect(screen.getByRole('link', { name: /KCC application/ })).toHaveAttribute('href', 'https://pmkisan.gov.in/Documents/Kcc.pdf');
@@ -76,6 +76,31 @@ test('home focuses on farm tasks without requesting mandi prices', async () => {
   fireEvent.click(schemes);
   expect(schemes).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByRole('region', { name: 'Government schemes' })).not.toBeInTheDocument();
+});
+
+test('home personalizes farm tasks and dated market highlights without requesting the private ledger or live prices', async () => {
+  window.history.replaceState({}, '', '/');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ mode: 'local', user: { id: 4, name: 'Reva', ...areas[0] }, aiProvider: 'Gemini', aiConfigured: true });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/products' || url === '/api/notifications') return json([]);
+    if (url === '/api/my-farm/summary') return json({ name: 'River field', acres: 3, active: 1, pending: 1,
+      tasks: [{ id: 2, label: 'Check the pump', date: '2026-12-28' }] });
+    if (url === '/api/market-highlights?state=Tamil+Nadu&district=Salem') return json([
+      { commodity: 'Cotton', market: 'East', date: '2026-12-26', modal: 4230 }
+    ]);
+    throw new Error(url);
+  });
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: /Reva/ })).toBeVisible();
+  expect(await screen.findByRole('link', { name: /Check the pump/ })).toHaveAttribute('href', '/my-farm');
+  expect(await screen.findByText('₹4,230')).toBeVisible();
+  expect(screen.getByText('26 Dec')).toHaveAttribute('datetime', '2026-12-26');
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/my-farm' || url.startsWith('/api/prices'))).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Scan crop' }));
+  fireEvent.change(screen.getByLabelText('Choose a crop to check'), { target: { value: 'paddy' } });
+  expect(screen.getByLabelText(/Choose a clear close-up/)).toBeVisible();
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/crop-check')).toBe(false);
 });
 
 test('My Farm shows personal totals and opens crop chat without sending records', async () => {

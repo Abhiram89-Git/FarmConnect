@@ -190,6 +190,33 @@ function LoadingProducts() {
   </div>
 }
 
+function readPreferences(storageKey) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey))
+    if (Array.isArray(stored?.saved) && Array.isArray(stored?.recent)) return stored
+  } catch (error) {
+    console.warn('Cannot read shopping preferences', error)
+  }
+  return { saved: [], recent: [] }
+}
+
+export function HomeProducts({ products, cart }) {
+  const { user, t, lang, area } = useFarm()
+  const available = productMatches(products, '', t, area)
+  const { recent, saved } = readPreferences(`farmShop:${user?.id ?? 'guest'}`)
+  const related = suggestions(products, available, null, cart, recent, saved, [])
+  const items = related.length ? related : available.filter(p => !cart.items[p.id])
+  if (!items.length) return null
+  return <section className="shop shop-shelf home-products">
+    <h2>{related.length ? t('Suggested for you','உங்களுக்கான பரிந்துரைகள்','మీ కోసం సూచనలు','आपके लिए सुझाव')
+      : t('Farm supplies','பண்ணைப் பொருட்கள்','వ్యవసాయ సామగ్రి','खेती का सामान')}</h2>
+    <small>{t('Demo products · Illustrative photos only','மாதிரி பொருட்கள் · விளக்கப் படங்கள்','నమూనా ఉత్పత్తులు · ఉదాహరణ చిత్రాలు','डेमो उत्पाद · उदाहरण तस्वीरें')}</small>
+    <div>{items.slice(0, 4).map(p => <Link key={p.id} to={`/fertilizers?product=${p.id}`}>
+      <Pack product={p} /><span>{t(...p.name)}<br /><small>{p.pack} · {rupees(p.price, lang)}</small></span>
+    </Link>)}</div>
+  </section>
+}
+
 function Shop({ cart, owner }) {
   const { t, lang, area } = useFarm()
   const [params] = useSearchParams()
@@ -200,15 +227,7 @@ function Shop({ cart, owner }) {
   const [priceOrder, setPriceOrder] = useState('')
   const [savedOnly, setSavedOnly] = useState(false)
   const storageKey = `farmShop:${owner}`
-  const [preferences, setPreferences] = useState(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem(storageKey))
-      if (Array.isArray(stored?.saved) && Array.isArray(stored?.recent)) return stored
-    } catch (error) {
-      console.warn('Cannot read shopping preferences', error)
-    }
-    return { saved: [], recent: [] }
-  })
+  const [preferences, setPreferences] = useState(() => readPreferences(storageKey))
   const { recent } = preferences
   const legacySaved = useRef(preferences.saved)
   const [accountSaved, setAccountSaved] = useState(null)

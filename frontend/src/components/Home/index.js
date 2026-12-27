@@ -1,28 +1,39 @@
 import './index.css'
 import { useRef, useState } from 'react'
-import { ArrowRight, Bug, Calculator, CalendarDays, ChevronDown, Landmark, Leaf, MessagesSquare, Moon, Sun, Users, Wheat, X } from 'lucide-react'
+import { ArrowRight, Bug, Calculator, CalendarDays, Camera, ChevronDown, Landmark, Leaf, MessagesSquare, Moon, ShoppingBag, Sprout, Store, Sun, Tractor, TrendingUp, Users, Wheat, X } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { farmTitle, useFarm, VoiceSearch } from '../../Farm'
 import { cropSuggestions } from '../Crops'
 import { useResults } from '../MarketPlace/shared'
-import { productMatches } from './Shop'
+import { HomeProducts, productMatches } from './Shop'
+import { cropNames } from '../MarketPlace/CropPicker'
+import { PhotoForm } from './CropCheck'
+import { FarmOverview, MarketHighlights } from './HomeOverview'
 import { Assistant, Weather } from './Services'
 import { Guides, Loan } from './Guides'
 
-function Field() {
-  return <svg className="field-illustration" viewBox="0 0 400 220" aria-hidden="true">
-    <rect width="400" height="220" rx="24" fill="#e7eddb" />
-    <circle cx="310" cy="58" r="30" fill="#e9bb60" />
-    <path d="M0 130Q100 55 240 130T400 110V220H0Z" fill="#a5be8b" />
-    <path d="M0 160Q180 125 400 150V220H0Z" fill="#668e61" />
-    <path d="M0 190Q180 125 400 185V220H0Z" fill="#305c45" />
-    <path d="M45 220Q100 160 185 144M122 220Q170 168 243 145M220 220Q255 182 310 153M320 220L367 166" fill="none" stroke="#cfddac" strokeWidth="3" />
-    <path d="M99 142V86M99 115Q69 115 69 92Q99 92 99 115ZM99 101Q126 101 126 78Q99 78 99 101Z" stroke="#305c45" fill="#305c45" strokeWidth="5" strokeLinecap="round" />
-  </svg>
+function ScanCrop() {
+  const { t } = useFarm()
+  const [crop, choose] = useState('')
+  return <section className="trade trade-panel trade-stack home-scan" id="home-scan">
+    <label>{t('Choose a crop to check','சரிபார்க்க பயிரைத் தேர்ந்தெடுக்கவும்','తనిఖీ కోసం పంట ఎంచుకోండి','जाँच के लिए फ़सल चुनें')}
+      <select value={crop} onChange={event => choose(event.target.value)}>
+        <option value="">{t('Select crop','பயிரைத் தேர்வு செய்க','పంట ఎంచుకోండి','फ़सल चुनें')}</option>
+        {Object.entries(cropNames(t)).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+      </select>
+    </label>
+    {crop && <PhotoForm key={crop} crop={crop} />}
+  </section>
 }
 
-export default function Home({ guides }) {
-  const { t, area } = useFarm()
+export default function Home({ guides, cart, location }) {
+  const { t, lang, area, user, aiProvider, aiConfigured } = useFarm()
+  const [scan, setScan] = useState(false)
+  const now = new Date()
+  const hour = new Date(now.getTime() + 330 * 60000).getUTCHours()
+  const greeting = hour < 12 ? t('Good morning','காலை வணக்கம்','శుభోదయం','सुप्रभात')
+    : hour < 17 ? t('Good afternoon','மதிய வணக்கம்','శుభ మధ్యాహ్నం','नमस्कार')
+    : t('Good evening','மாலை வணக்கம்','శుభ సాయంత్రం','शुभ संध्या')
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [dark, setDark] = useState(() => localStorage.getItem('darkMode') === 'true')
@@ -32,7 +43,7 @@ export default function Home({ guides }) {
   const assistant = t('AI assistant', 'AI உதவியாளர்', 'AI సహాయకుడు', 'AI सहायक')
   const [search, setSearch] = useState('')
   const query = search.trim()
-  const products = useResults(query ? '/products' : null, 0)
+  const products = useResults('/products', 0)
   const filters = new URLSearchParams({ q: query })
   if (area.state) filters.set('state', area.state)
   if (area.district) filters.set('district', area.district)
@@ -64,15 +75,20 @@ export default function Home({ guides }) {
     localStorage.setItem('darkMode', String(!dark))
     setDark(!dark)
   }
-  return <div className="farm-home">
+  return <div className="farm-home home-dashboard">
     <section className="farm-finder">
-      <div>
+      <img className="home-landscape" src="/tools/tractor.webp" alt="" fetchPriority="high" />
+      <div className="home-welcome">
         <div className="farm-heading">
-          <h1>{t('What do you need today?', 'இன்று என்ன தேவை?', 'ఈ రోజు మీకు ఏమి కావాలి?', 'आज आपको क्या चाहिए?')}</h1>
+          <div>
+            <time>{now.toLocaleDateString(`${lang}-IN`, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}</time>
+            <h1>{user?.name ? `${greeting}, ${user.name}` : t('Your farm, in one place','உங்கள் பண்ணை ஒரே இடத்தில்','మీ పొలం ఒకే చోట','आपका खेत, एक ही जगह')}</h1>
+          </div>
           <button className="farm-soft" aria-label={t('Dark mode', 'இருள் பயன்முறை', 'చీకటి మోడ్', 'डार्क मोड')} aria-pressed={dark} onClick={toggleTheme}>
             {dark ? <Sun size={20} /> : <Moon size={20} />}
           </button>
         </div>
+        {location}
         <VoiceSearch label={t('Search farm supplies, crops and tools', 'உரம், பயிர், கருவி தேடுக', 'ఎరువులు, పంటలు, పరికరాలు వెతకండి', 'खाद, फ़सल या उपकरण खोजें')}
           value={search} onChange={value => { setSearch(value); setGuideQuery('') }} suggestions={suggestions}
           onSelect={({ path, label }) => {
@@ -80,14 +96,35 @@ export default function Home({ guides }) {
             setSection('')
             setGuideQuery(label)
           }} />
-        {(listings.error || products.error) && <p role="status">{t('Some suggestions are unavailable.', 'சில பரிந்துரைகள் இல்லை.', 'కొన్ని సూచనలు అందుబాటులో లేవు.', 'कुछ सुझाव उपलब्ध नहीं हैं।')}</p>}
+        {query && (listings.error || products.error) && <p role="status">{t('Some suggestions are unavailable.', 'சில பரிந்துரைகள் இல்லை.', 'కొన్ని సూచనలు అందుబాటులో లేవు.', 'कुछ सुझाव उपलब्ध नहीं हैं।')}</p>}
       </div>
-      <Field />
     </section>
     {guideQuery && <section className="farm-panel"><Guides query={guideQuery} /></section>}
+    <div className="home-actions">
+      <Link to="/fertilizers"><ShoppingBag />{t('Shop','கடை','షాప్','दुकान')}</Link>
+      <Link to="/marketplace"><Store />{t('Buy & sell','வாங்க / விற்க','కొనండి / అమ్మండి','खरीदें / बेचें')}</Link>
+      <Link to="/tools"><Tractor />{t('Hire tools','கருவி வாடகை','పరికరాల అద్దె','किराए पर लें')}</Link>
+      <Link to="/marketplace#mandi-title"><TrendingUp />{t('Prices','விலைகள்','ధరలు','भाव')}</Link>
+      {user && aiProvider === 'Gemini'
+        ? <button aria-expanded={scan} aria-controls={scan ? 'home-scan' : undefined} onClick={() => setScan(!scan)}>
+          <Camera />{scan ? t('Close scan','மூடு','మూసివేయి','बंद करें') : t('Scan crop','பயிர் சோதனை','పంట తనిఖీ','फ़सल जाँच')}
+        </button>
+        : <Link to="/my-farm"><Sprout />{farmTitle(t)}</Link>}
+      <button aria-haspopup="dialog" onClick={() => {
+        chat.current.showModal()
+        chat.current.querySelector('form input')?.focus()
+      }} aria-label={t('Open farm chat', 'வேளாண் அரட்டையைத் திற', 'వ్యవసాయ చాట్ తెరవండి', 'खेती की चैट खोलें')}>
+        <MessagesSquare />{aiConfigured ? assistant : t('Farm chat','வேளாண் அரட்டை','వ్యవసాయ చాట్','खेती की चैट')}
+      </button>
+    </div>
+    {scan && user && aiProvider === 'Gemini' && <ScanCrop key={user.id} />}
+    <div className="home-overview">
+      <FarmOverview key={user?.id || 'guest'} />
+      <div className="farm-updates"><Weather key={`${area.state}:${area.district}`} /></div>
+    </div>
+    <MarketHighlights />
     <h2 className="guide-heading">{t('Farm guides & services','வேளாண் வழிகாட்டிகள் மற்றும் சேவைகள்','వ్యవసాయ మార్గదర్శకాలు, సేవలు','खेती की जानकारी और सेवाएँ')}</h2>
     <div className="feature-buttons">
-      <Link className="feature-btn" to="/my-farm"><Leaf aria-hidden="true" />{farmTitle(t)}<ArrowRight className="feature-action" aria-hidden="true" /></Link>
       <Link className="feature-btn" to="/crops"><Wheat aria-hidden="true" />{guides['/crops']}<ArrowRight className="feature-action" aria-hidden="true" /></Link>
       <Link className="feature-btn" to="/plants"><Leaf aria-hidden="true" />{guides['/plants']}<ArrowRight className="feature-action" aria-hidden="true" /></Link>
       {tools.map(([id, Icon, label]) => <button key={id} className="feature-btn"
@@ -105,14 +142,10 @@ export default function Home({ guides }) {
       {['calendar', 'pests', 'schemes'].includes(section) && <Guides section={section} />}
       <div hidden={section !== 'loan'}><Loan /></div>
     </section>
-    <div className="farm-updates"><Weather key={`${area.state}:${area.district}`} /></div>
-    <button className="chat-launch" aria-haspopup="dialog" onClick={() => {
-      chat.current.showModal()
-      chat.current.querySelector('form input')?.focus()
-    }}
-      aria-label={t('Open farm chat', 'வேளாண் அரட்டையைத் திற', 'వ్యవసాయ చాట్ తెరవండి', 'खेती की चैट खोलें')} title={assistant}>
-      <MessagesSquare size={25} aria-hidden="true" />
-    </button>
+    {products.rows && <HomeProducts products={products.rows} cart={cart} />}
+    {products.error && <button className="farm-soft" onClick={products.retry}>
+      {t('Retry loading supplies','பொருட்களை மீண்டும் ஏற்று','సామగ్రిని మళ్లీ లోడ్ చేయండి','सामान फिर लोड करें')}
+    </button>}
     <FarmChat chat={chat} title={assistant} />
   </div>
 }

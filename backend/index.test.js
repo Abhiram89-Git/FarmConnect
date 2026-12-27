@@ -469,6 +469,9 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   process.env = { ...env, DATA_GOV_IN_API_KEY: 'test' };
   try {
     const watches = [{ ...item, id: 7, target: 3500, direction: 'above' }];
+    const highlights = await guest('/market-highlights?state=Tamil+Nadu&district=Salem');
+    assert.equal(highlights[0].modal, 3600);
+    assert.equal(highlights[0].market, 'Town');
     const alerts = await require('./price-trends').priceReminders(db, { watches, revision: 7 }, date);
     assert.equal(alerts[0].modal, 3600);
   } finally {
@@ -957,6 +960,13 @@ test('private farm records validate timelines, money and concurrent edits', asyn
   const farm = await second('/my-farm');
   assert.equal(farm.tasks.find(row => row.id === manual.id).done, true);
   assert.equal(farm.ledger[0].paise, 10055);
+  const summary = await owner('/my-farm/summary');
+  assert.equal(summary.name, 'Farm');
+  assert.equal(summary.pending, 10);
+  assert.equal(summary.tasks.length, 2);
+  assert.equal(summary.ledger, undefined);
+  assert.deepEqual((await other('/my-farm/summary')).tasks, []);
+  await client()('/my-farm/summary', 'GET', undefined, 401);
   assert.equal(farm.crops.length, 2);
   assert.equal((await other('/my-farm')).revision, 0);
   assert.equal((await owner('/session')).user.farmData, undefined);

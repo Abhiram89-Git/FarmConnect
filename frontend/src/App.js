@@ -40,8 +40,8 @@ function AppLayout() {
   const textLabel = t('Large text','பெரிய எழுத்து','పెద్ద అక్షరాలు','बड़े अक्षर')
   const pages = [
     { path: '/', label: t('Home','முகப்பு','హోమ్','होम'), icon: House },
-    { path: '/fertilizers', label: t('Fertilizers','உரங்கள்','ఎరువులు','उर्वरक'), icon: Leaf },
-    { path: '/marketplace', label: t('Buy/Sell Crops','பயிர் சந்தை','పంట మార్కెట్','फ़सल बाज़ार'), icon: Store },
+    { path: '/marketplace', label: t('Market','சந்தை','మార్కెట్','मंडी'), icon: Store },
+    { path: '/my-farm', label: farmTitle(t), icon: Leaf },
     { path: '/tools', label: t('Tools','கருவிகள்','పరికరాలు','औज़ार'), icon: Tractor }
   ]
   const guides = {
@@ -49,11 +49,11 @@ function AppLayout() {
     '/irrigation': t('Community','சமூகம்','సమాజం','समुदाय'),
     '/crops': t('Crop guide','பயிர் வழிகாட்டி','పంటల గైడ్','फ़सल गाइड')
   }
-  const { pathname, search } = useLocation()
+  const { pathname, search, hash } = useLocation()
   const accountLabel = user ? t('Profile','சுயவிவரம்','ప్రొఫైల్','प्रोफ़ाइल') : t('Sign in','உள்நுழை','లాగిన్','लॉग इन')
   const cartLabel = t('Cart','கூடை','కార్ట్','कार्ट')
   const secondary = { '/notifications': notifications, '/cart': cartLabel, '/orders': t('Orders','ஆர்டர்கள்','ఆర్డర్లు','ऑर्डर'), '/dealer': t('Dealer dashboard','விற்பனையாளர் பகுதி','డీలర్ విభాగం','विक्रेता पैनल') }
-  const title = pathname === '/my-farm' ? farmTitle(t) : pathname === '/admin' ? adminTitle(t)
+  const title = pathname === '/fertilizers' ? t('Shop','கடை','షాప్','दुकान') : pathname === '/admin' ? adminTitle(t)
     : pathname.startsWith('/dealers/') ? t('Dealer profile','கடை விவரங்கள்','డీలర్ వివరాలు','विक्रेता परिचय')
     : pages.find(page => page.path === pathname)?.label || guides[pathname] || secondary[pathname] || accountLabel
 
@@ -65,8 +65,9 @@ function AppLayout() {
     document.title = `${title} | FarmConnect`
   }, [title])
   useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [pathname, search])
+    if (pathname === '/marketplace' && hash === '#mandi-title') document.getElementById('mandi-title')?.scrollIntoView()
+    else window.scrollTo(0, 0)
+  }, [pathname, search, hash])
 
   return (
     <div className={`farm-app${largeText ? ' large-text' : ''}`}>
@@ -113,7 +114,7 @@ function AppLayout() {
             </>}
           </div>
         </section>}
-        {!user?.suspendedAt && ['/', '/fertilizers', '/marketplace', '/tools', '/cart'].includes(pathname) && <LocationPicker />}
+        {!user?.suspendedAt && ['/fertilizers', '/marketplace', '/tools', '/cart'].includes(pathname) && <LocationPicker />}
         {guides[pathname] && (
           <div className="page-intro">
             <h1>{title}</h1>
@@ -122,7 +123,7 @@ function AppLayout() {
         )}
         {user?.suspendedAt && !['/orders', '/dealer', '/tools', '/account', '/notifications'].includes(pathname)
           ? <Navigate to="/account" replace /> : <Routes>
-          <Route path="/" element={<Home guides={guides} />} />
+          <Route path="/" element={<Home guides={guides} cart={cart} location={<LocationPicker />} />} />
           <Route path="/my-farm" element={user ? <MyFarm key={user.id} refreshBell={feed.refresh} /> : <Account />} />
           <Route path="/fertilizers" element={<Catalog cart={cart} />} />
           <Route path="/cart" element={<Cart cart={cart} />} />

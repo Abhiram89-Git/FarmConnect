@@ -36,8 +36,16 @@ separate from `backend/data/farm.sqlite`. Never expose the local server or use
 real personal information in test mode. Anyone with access to its terminal
 can sign in to test accounts. Local mode refuses production startup.
 
-1. Home, Fertilizers, Buy/Sell Crops and Tools are the four main tabs.
-   Under Fertilizers, open a product for details or tap the heart to save it.
+1. Home, Market, My Farm and Tools are the four main tabs.
+   Home shows local weather, voice search, guides and shortcuts. Signed-in farmers
+   see acreage, active crop count, pending task count and the first two unfinished
+   tasks by date. Tap a task to open its calendar day. The private Home summary
+   excludes the ledger; financial reports stay in My Farm.
+   When Gemini is configured, signed-in users can choose **Scan crop** on Home,
+   select a crop and preview a photo. Analysis requires explicit consent and submission.
+   Home shows district-available demo supplies using this browser's shopping
+   preferences. Select **Home → Shop** (`/fertilizers`) to browse the full catalogue.
+   Open a product for details or tap the heart to save it.
    Add a pack on the product page and adjust the quantity to see that
    product's subtotal. View cart shows the total for all products.
    Signed-in favourites are stored in the selected database (`favourites`) and refreshed
@@ -113,7 +121,7 @@ can sign in to test accounts. Local mode refuses production startup.
    [trencher](https://agritech.tnau.ac.in/agricultural_engineering/agriengg_fmp_tillage_tdtrencher.html),
    [dryland weeder](https://agritech.tnau.ac.in/agricultural_engineering/agriengg_fmp_weeding_interculture_dryland_weeder.html),
    [iron plough](https://agritech.tnau.ac.in/agricultural_engineering/agriengg_fmp_tillage_ironplough.html).
-   Under Buy/Sell Crops, select a crop type and enter the crop or variety
+   Under Market, select a crop type and enter the crop or variety
    name. Choose **Other crops** for produce outside the list. An optional
    public photo (JPEG, PNG or WebP up to 15 MB) is resized, stripped of
    metadata and stored in the selected database. Deactivation stops public photo access.
@@ -161,7 +169,11 @@ service-account credentials or secrets in React environment variables.
   rate-limited, unavailable or incomplete, the backend sends only coordinates
   rounded to one decimal place as the location to WeatherAPI.com. Town lookup
   still uses Open-Meteo. Leave the key unset to disable the second provider.
-- Mandi prices (Buy/Sell Crops only; not loaded on Home): set
+- Home market highlights show up to three distinct commodities from saved
+  reports for the selected district over the last seven Indian calendar days.
+  Each quote includes its observation date and modal price per 100 kg.
+  Home never requests a live statewide report. Open **Market** for full reports.
+- Mandi prices (Market): set
   `DATA_GOV_IN_API_KEY` in `backend/.env`, restart the backend, then use
   **Refresh prices**. This connects directly to the daily government mandi feed.
   Without the key, the app shows a setup notice; it does not fetch mirror data
@@ -229,7 +241,7 @@ service-account credentials or secrets in React environment variables.
   free-tier availability](https://ai.google.dev/gemini-api/docs/pricing);
   free-tier inputs may be used to improve Google's products. Never put this
   key in React or Vercel frontend settings. Existing OpenAI configurations
-  are used only if Gemini is not configured. Without either key, the floating
+  are used only if Gemini is not configured. Without either key, the Home
   chat answers common questions using built-in guides for crops, fertilizers,
   irrigation, pests, markets, equipment, weather and schemes. Suggested
   questions update as you type; tap one to send it. Open-ended answers and
@@ -354,7 +366,7 @@ restart to revoke Google admin access, including for existing sessions.
 
 ### Dealer portal and PIN search
 
-Open **Fertilizers → Dealer portal** or `/dealer`. One account can apply
+Open **Home → Shop → Dealer portal** or `/dealer`. One account can apply
 for one shop and licence category. Provide the registered address, issuing
 authority, licence number, expiry date and up to 50 six-digit delivery PINs.
 The account phone becomes available to signed-in farmers for matching stock.
@@ -417,7 +429,7 @@ observation dated today in IST returns a nonzero status. It does not write
 the database. A successful check does not imply every district is reporting.
 
 Keep `dev:local` strictly for fictional data. Rehearse the **Dealer portal**
-checklist, **Tools → Offer a service** and **Buy/Sell Crops → Sell a crop**
+checklist, **Tools → Offer a service** and **Market → Sell a crop**
 with separate test accounts. Approvals and SMS remain off in local mode.
 New dealer applications and renewals require `contactConsent: true` for
 signed-in farmer contact. The first equipment listing requires a tool and
@@ -456,7 +468,7 @@ Before claiming statewide coverage:
 
 In **Dealer dashboard → Add product** or an existing stock form, select only
 crops printed on the pack under **Crops on product label**. Leave it blank
-if unknown. Crop filters on Fertilizers show only matching dealer-reported
+if unknown. Crop filters in Shop show only matching dealer-reported
 products for the entered PIN, excluding demo and unclassified products.
 This is not an independent label verification or a recommendation.
 
@@ -509,7 +521,7 @@ and restart the Firebase-mode backend. Use HTTPS. Remove Firebase fictional
 accounts and test numbers from the production project before accepting orders.
 Turning the flag off stops new orders without hiding existing deliveries.
 
-- Signed-in buyers enter a supported PIN under **Fertilizers → Local dealers**,
+- Signed-in buyers enter a supported PIN under **Home → Shop → Local dealers**,
   select **Buy now**, choose 1–99 available packs of one product and provide
   an address. They must consent to sharing their phone and address with
   the seller. Checkout reserves stock at the current price with no added
@@ -595,7 +607,7 @@ time with production-sized data before launch.
 
 ### Illustrated crop input guide
 
-The crop input guide on the Fertilizers tab uses original generic illustrations.
+The crop input guide in Shop uses original generic illustrations.
 These educational examples are separate from stock, checkout, popularity
 rankings and current approvals. Check the registered label before use.
 Tamil Nadu Agricultural University sources:

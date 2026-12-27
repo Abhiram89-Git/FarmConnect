@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CloudSun, LocateFixed, MapPin, Mic, MicOff, RefreshCw, Sprout, Square, Volume2 } from 'lucide-react'
 import { useFarm, api, useDictation, VoiceSearch } from '../../Farm'
-import { useResults } from '../MarketPlace/shared'
+import { Results, useResults } from '../MarketPlace/shared'
+import { useMarketHighlights } from './HomeOverview'
 import { chatTopics, matchingTopics } from './chatTopics'
 import { commodityCrop, cropNames, CropPicture } from '../MarketPlace/CropPicker'
 import { currentAlerts, farmAlerts, weatherAdvice } from '../../weatherAlerts'
@@ -316,7 +317,7 @@ export function Prices() {
   </section>
 }
 
-export function Assistant({ initialCrop }) {
+export function Assistant({ cycle }) {
   const { user, lang, t, aiConfigured, aiProvider, mode } = useFarm()
   const [guides, setGuides] = useState(false)
   if (mode === 'loading') return <Feedback busy />
@@ -329,7 +330,7 @@ export function Assistant({ initialCrop }) {
       </button>
     </div>}
     {useAI && !user ? <Link to="/account">{t('Sign in to ask the AI assistant', 'AI உதவியாளரைக் கேட்க உள்நுழைக', 'AI సహాయకుడిని అడగడానికి లాగిన్ అవ్వండి', 'AI सहायक से पूछने के लिए साइन इन करें')} →</Link>
-      : <Conversation key={useAI ? aiProvider : 'guides'} useAI={useAI} lang={lang} initialCrop={initialCrop} />}
+      : <Conversation key={useAI ? aiProvider : 'guides'} useAI={useAI} lang={lang} cycle={cycle} />}
   </>
 }
 
@@ -373,9 +374,47 @@ function useReplyVoice() {
   return { supported: Boolean(synth && window.SpeechSynthesisUtterance), playing, play, stop, error }
 }
 
-function Conversation({ useAI, lang, initialCrop = '' }) {
-  const { t, aiProvider } = useFarm()
-  const [crop, setCrop] = useState(initialCrop)
+function ChatContext({ cycle }) {
+  const { t, area } = useFarm()
+  const { state, district } = area
+  const weather = useResults(district ? `/weather?${new URLSearchParams({ location: district, state })}` : null, 0)
+  const { result } = useMarketHighlights(area)
+  const option = text => <label key={text}>
+    <input type="checkbox" name="detail" value={text} />{text}
+  </label>
+  return <div className="chat-context">
+    <small>{t('Only checked details go with Send. They can appear in follow-ups until New chat.',
+      'தேர்ந்தெடுத்த தகவல்கள் மட்டும் அனுப்பப்படும். புதிய உரையாடல் வரை அவை தொடரலாம்.',
+      'ఎంచుకున్న వివరాలే పంపబడతాయి. కొత్త చాట్ వరకు తదుపరి ప్రశ్నల్లో అవి ఉండవచ్చు.',
+      'भेजने पर सिर्फ़ चुने हुए विवरण जाएँगे। नई चैट तक वे आगे के सवालों में शामिल हो सकते हैं।')}</small>
+    {cycle && option(`${cropNames(t)[cycle.crop]} · ${cycle.today} · ${t('Planned time elapsed, not observed growth','கடந்த திட்டக் காலம், உண்மையான வளர்ச்சி அல்ல','గడిచిన ప్రణాళిక కాలం, వాస్తవ పెరుగుదల కాదు','बीता नियोजित समय, वास्तविक वृद्धि नहीं')}: ${cycle.percent}%`)}
+    {!district ? <small>{t('Choose a district on Home for weather and prices, or describe conditions below.',
+      'வானிலை, விலைக்கு முகப்பில் மாவட்டத்தைத் தேர்ந்தெடுக்கவும் அல்லது கீழே விவரிக்கவும்.',
+      'వాతావరణం, ధరలకు హోమ్‌లో జిల్లా ఎంచుకోండి లేదా కింద వివరించండి.',
+      'मौसम और भाव के लिए होम पर ज़िला चुनें या नीचे स्थिति लिखें।')}</small> : <>
+      <Results result={weather}>{report => {
+        if (report.stale || !Number.isFinite(report.temperature) || !report.time) return <small>{t(
+          'No fresh weather. Describe local conditions below.', 'புதிய வானிலை இல்லை. நிலையை கீழே விவரிக்கவும்.',
+          'తాజా వాతావరణం లేదు. స్థానిక పరిస్థితులు రాయండి.', 'ताज़ा मौसम नहीं मिला। स्थानीय स्थिति नीचे लिखें।')}</small>
+        const day = report.forecast?.find(item => item.date === report.time.slice(0, 10))
+        const rain = Number.isFinite(day?.rain) ? ` · ${t('Rain chance','மழை வாய்ப்பு','వర్ష సూచన','बारिश की संभावना')} ${day.rain}%` : ''
+        return option(`${locationLabel(`${district}, ${state}`, t)} · ${report.time} · ${report.temperature}°C${rain}`)
+      }}</Results>
+      <Results result={result}>{rows => rows.length ? rows.map(row => option([
+        t('Saved modal price','சேமித்த பொதுவான விலை','నిల్వ చేసిన సాధారణ ధర','सहेजा गया सामान्य भाव'),
+        row.commodity, row.variety, row.grade, row.market, row.district, state, row.date, `₹${row.modal}/100 kg`
+      ].filter(Boolean).join(' · '))) : <small>{t('No recent prices. Enter a market and dated quote below.',
+        'சமீபத்திய விலை இல்லை. சந்தை, தேதி மற்றும் விலையை கீழே எழுதவும்.',
+        'తాజా ధరలు లేవు. మార్కెట్, తేదీ, ధర కింద రాయండి.', 'हाल के भाव नहीं मिले। नीचे मंडी, तारीख और भाव लिखें।')}</small>}</Results>
+    </>}
+  </div>
+}
+
+function Conversation({ useAI, lang, cycle }) {
+  const { t, aiProvider, area } = useFarm()
+  const [crop, setCrop] = useState(cycle?.crop || '')
+  const [sharing, setSharing] = useState(false)
+  const [tooLong, setTooLong] = useState(false)
   const [history, setHistory] = useState([])
   const [message, setMessage] = useState('')
   const { run, busy, error } = useRequest()
@@ -400,9 +439,14 @@ function Conversation({ useAI, lang, initialCrop = '' }) {
   }, [cancelDictation, stopPlayback])
   useEffect(() => {
     const dialog = log.current.closest('dialog')
-    dialog.addEventListener('close', stopVoice)
+    function close() {
+      stopVoice()
+      setSharing(false)
+      setTooLong(false)
+    }
+    dialog.addEventListener('close', close)
     return () => {
-      dialog.removeEventListener('close', stopVoice)
+      dialog.removeEventListener('close', close)
       stopVoice()
     }
   }, [lang, stopVoice])
@@ -418,8 +462,14 @@ function Conversation({ useAI, lang, initialCrop = '' }) {
     .filter(topic => !history.some(item => item.content === topic.detail || item.content === topic.question))
   const suggestions = [...new Set([...matches, ...partial, ...remaining])]
 
-  function send(question) {
+  function send(question, details = []) {
     if (busy || mic.listening || !question.trim()) return
+    const content = [question.trim(), ...details].join('\n')
+    if (content.length > 1500) {
+      setTooLong(true)
+      return
+    }
+    setTooLong(false)
     stopVoice()
     const session = playbackSession.current
     setMessage(question)
@@ -427,14 +477,15 @@ function Conversation({ useAI, lang, initialCrop = '' }) {
       const context = history.filter(item => !item.declined).slice(-6)
         .map(({ role, content }) => ({ role, content: content.slice(0, 800) }))
       const { reply, declined } = useAI
-        ? await api('/chat', { method: 'POST', body: { message: question.trim(), lang, crop, history: context } })
+        ? await api('/chat', { method: 'POST', body: { message: content, lang, crop, history: context } })
         : { reply: matchingTopics(topics, question)[0]?.detail || t(
           'I don’t have a built-in answer for that. Try one of the farming questions below.',
           'இதற்கான பதில் வழிகாட்டியில் இல்லை. கீழே ஒரு கேள்வியைத் தேர்ந்தெடுக்கவும்.',
           'దీనికి గైడ్‌లో సమాధానం లేదు. కింద ఒక ప్రశ్న ఎంచుకోండి.',
           'इसका जवाब गाइड में नहीं है। नीचे खेती का कोई सवाल चुनें।') }
       const answer = { role: 'assistant', content: reply, declined, lang }
-      setHistory([...history, { role: 'user', content: question, declined }, answer])
+      setHistory([...history, { role: 'user', content, declined }, answer])
+      setSharing(false)
       setMessage('')
       if (autoRead && session === playbackSession.current && log.current?.closest('dialog')?.open) voice.play(answer)
     })
@@ -474,7 +525,18 @@ function Conversation({ useAI, lang, initialCrop = '' }) {
       'ब्राउज़र आवाज़ ऑनलाइन प्रोसेस कर सकता है। भेजने से पहले पाठ जाँचें।')}</small>}
     {mic.listening && <small role="status">{t('Listening…','கேட்கிறது…','వింటోంది…','सुन रहे हैं…')}</small>}
     {(mic.error || voice.error) && <small role="alert">{mic.error || voice.error}</small>}
-    <form onSubmit={event => { event.preventDefault(); send(message) }} className="farm-row">
+    {useAI && <button className="farm-soft" aria-expanded={sharing} disabled={busy} onClick={() => {
+      setSharing(!sharing)
+      setTooLong(false)
+    }}>{t('Add details (optional)','தகவல் சேர்க்க (விருப்பம்)','వివరాలు జోడించండి (ఐచ్ఛికం)','विवरण जोड़ें (वैकल्पिक)')}</button>}
+    {tooLong && <small role="alert">{t('Shorten the question or select fewer details.', 'கேள்வியைச் சுருக்கவும் அல்லது தகவலைக் குறைக்கவும்.', 'ప్రశ్నను కుదించండి లేదా తక్కువ వివరాలు ఎంచుకోండి.', 'सवाल छोटा करें या कम विवरण चुनें।')}</small>}
+    <form onSubmit={event => {
+      event.preventDefault()
+      send(message, new FormData(event.currentTarget).getAll('detail'))
+    }} className="farm-row">
+      {sharing && <fieldset disabled={busy} className="chat-details" onChange={() => setTooLong(false)}>
+        <ChatContext key={`${area.state}:${area.district}:${crop}:${lang}`} cycle={cycle?.crop === crop ? cycle : null} />
+      </fieldset>}
       <input aria-label={label} placeholder={label} readOnly={busy || mic.listening} required maxLength={1500} value={message} onChange={e => { mic.setError(''); setMessage(e.target.value) }} />
       {mic.supported && <button className="farm-soft" type="button" disabled={busy} aria-pressed={mic.listening}
         onClick={() => { voice.stop(); mic.toggle() }}>
@@ -483,11 +545,11 @@ function Conversation({ useAI, lang, initialCrop = '' }) {
       </button>}
       <button disabled={busy || mic.listening || !message.trim()}><Sprout size={18} /> {t('Send', 'அனுப்பு', 'పంపండి', 'भेजें')}</button>
     </form>
-    {!busy && !mic.listening && <div className="chat-suggestions">
+    {!busy && !mic.listening && !sharing && <div className="chat-suggestions">
       {suggestions.slice(0, 3).map(({ question }) =>
         <button className="farm-soft" key={question} onClick={() => send(question)}>{question}</button>)}
     </div>}
-    {history.length > 0 && <button className="farm-soft" disabled={busy} onClick={() => { stopVoice(); setHistory([]); setMessage(''); setCrop('') }}>
+    {history.length > 0 && <button className="farm-soft" disabled={busy} onClick={() => { stopVoice(); setHistory([]); setMessage(''); setCrop(''); setSharing(false); setTooLong(false) }}>
       {t('New chat','புதிய உரையாடல்','కొత్త చాట్','नई चैट')}
     </button>}
   </>

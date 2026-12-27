@@ -44,13 +44,17 @@ export function FarmOverview() {
   </section>
 }
 
-export function MarketHighlights() {
-  const { t, lang, area } = useFarm()
-  const { state, district } = area
+export function useMarketHighlights({ state, district }) {
   const local = useResults(state ? `/market-highlights?${new URLSearchParams({ state, district })}` : null, 0)
   const broader = !!district && local.rows?.length === 0
   const statewide = useResults(broader ? `/market-highlights?${new URLSearchParams({ state })}` : null, 0)
-  const result = broader ? statewide : local
+  return { result: broader ? statewide : local, broader }
+}
+
+export function MarketHighlights() {
+  const { t, lang, area } = useFarm()
+  const { state, district } = area
+  const { result, broader } = useMarketHighlights(area)
   const names = cropNames(t)
   return <section className="home-markets trade trade-panel">
     <Link to="/marketplace#mandi-title" className="home-section-link">

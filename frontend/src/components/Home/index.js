@@ -157,7 +157,7 @@ export default function Home({ guides, cart, location }) {
   </div>
 }
 
-export function FarmChat({ chat, title, crop }) {
+export function FarmChat({ chat, title, cycle }) {
   const { t, user } = useFarm()
   return <dialog ref={chat} className="farm-chat" aria-labelledby="chat-title">
       <div className="chat-header">
@@ -165,6 +165,6 @@ export function FarmChat({ chat, title, crop }) {
         <h2 id="chat-title">{title}</h2>
         <button onClick={() => chat.current.close()} aria-label={t('Close chat','மூடு','మూసివేయండి','चैट बंद करें')}><X /></button>
       </div>
-      <Assistant key={`${user?.id}:${crop}`} initialCrop={crop} />
+      <Assistant key={`${user?.id}:${cycle?.id}:${cycle?.crop}`} cycle={cycle} />
     </dialog>
 }

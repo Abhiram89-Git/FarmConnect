@@ -28,7 +28,7 @@ function Dashboard({ initial, refreshBell }) {
   const { state } = useLocation()
   const [selected, select] = useState(state?.farmDate || null)
   const [editor, setEditor] = useState(initial.name ? null : { kind: 'farm' })
-  const [chatCrop, setChatCrop] = useState('')
+  const [cycle, setCycle] = useState(null)
   const chat = useRef(null)
   const { busy, error, run } = useAction()
   const [today, setToday] = useState(indiaToday)
@@ -194,7 +194,7 @@ function Dashboard({ initial, refreshBell }) {
                 window.scrollTo(0, 0)
               }}>{labels.edit}</button>
               {aiConfigured && <button className="trade-button" aria-haspopup="dialog" onClick={() => {
-                setChatCrop(row.crop)
+                setCycle({ id: row.id, crop: row.crop, percent, today })
                 chat.current.showModal()
               }}>{labels.assistant}</button>}
               <Link to={`/crops?q=${encodeURIComponent(names[row.crop])}`}>{t('Crop guide','பயிர் வழிகாட்டி','పంటల గైడ్','फ़सल गाइड')}</Link>
@@ -217,6 +217,6 @@ function Dashboard({ initial, refreshBell }) {
       </>}
     </div>
     <div className="farm-updates"><Weather key={`${area.state}:${area.district}`} /></div>
-    {aiConfigured && <FarmChat chat={chat} crop={chatCrop} title={names[chatCrop] || labels.assistant} />}
+    {aiConfigured && <FarmChat chat={chat} cycle={cycle} title={names[cycle?.crop] || labels.assistant} />}
   </>
 }

@@ -317,6 +317,14 @@ service-account credentials or secrets in React environment variables.
   crop before the first message; **New chat** resets it. Switching between
   AI and **Built-in guides** starts a fresh conversation. Guide questions
   are not sent to Gemini.
+  In AI chat, **Add details (optional)** previews district weather and dated
+  saved mandi quotes, including the actual source district. Stale weather
+  is excluded. Opening chat from a My Farm crop also offers the percentage
+  of planned time elapsed, not a measured growth stage. Nothing is checked
+  by default. **Send** appends only checked lines to the question; the
+  feature does not attach GPS, farm name, acreage, tasks or finances.
+  Selections clear after sending or closing chat. Sent details may be
+  reused in follow-ups; use **New chat** to clear conversation history.
 - In Home chat, select a language, tap **Speak**, and allow microphone
   access. Dictation appends to your draft; edit it before pressing **Send**.
   Use **Listen** on a reply or turn on **Read replies aloud** for new replies.

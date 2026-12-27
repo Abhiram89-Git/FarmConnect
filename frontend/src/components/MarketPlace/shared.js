@@ -50,7 +50,7 @@ export function Failure({ error, retry }) {
   if (!error) return null
   return <p className="trade-error" role="alert">
     {retry ? t('Could not load this information.', 'தகவலைப் பெற முடியவில்லை.', 'వివరాలు అందుబాటులో లేవు.', 'जानकारी लोड नहीं हुई।') : actionError(error.message, t)}
-    {retry && <button className="trade-button" onClick={retry}>{t('Retry','மீண்டும் முயலவும்','మళ్లీ ప్రయత్నించండి','फिर कोशिश करें')}</button>}
+    {retry && <button type="button" className="trade-button" onClick={retry}>{t('Retry','மீண்டும் முயலவும்','మళ్లీ ప్రయత్నించండి','फिर कोशिश करें')}</button>}
   </p>
 }
 

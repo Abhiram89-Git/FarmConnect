@@ -127,6 +127,7 @@ test('My Farm shows personal totals and opens crop chat without sending records'
     if (url === '/api/areas') return json(areas);
     if (url === '/api/notifications') return json([]);
     if (url === '/api/my-farm') return json(farm);
+    if (url === '/api/chat') return json({ reply: 'Check actual crop growth.' });
     throw new Error(url);
   });
   render(<App />);
@@ -137,7 +138,50 @@ test('My Farm shows personal totals and opens crop chat without sending records'
   dialog.showModal = () => dialog.setAttribute('open', '');
   fireEvent.click(screen.getByRole('button', { name: 'Ask assistant' }));
   expect(screen.getByLabelText('Chat crop')).toHaveValue('paddy');
+  fireEvent.click(screen.getByText('Add details (optional)'));
+  const progress = screen.getByRole('checkbox', { name: /Planned time elapsed, not observed growth: 100%/ });
+  expect(progress).not.toBeChecked();
+  fireEvent.click(progress);
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/chat')).toBe(false);
+  fireEvent.change(screen.getByLabelText('Ask a farming question'), { target: { value: 'Ready to harvest?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(screen.getByRole('log')).toHaveTextContent('Check actual crop growth.'));
+  const request = global.fetch.mock.calls.find(([url]) => url === '/api/chat')[1];
+  expect(JSON.parse(request.body)).toEqual({
+    message: `Ready to harvest?\n${progress.value}`, crop: 'paddy', history: [], lang: 'en'
+  });
+  expect(request.body).not.toMatch(/River plot|ledger|25025|Fuel|2024-01-01/);
+  fireEvent.click(screen.getByText('Add details (optional)'));
+  expect(screen.getByRole('checkbox', { name: /Planned time/ })).not.toBeChecked();
+});
+
+test('chat previews district weather and statewide quotes but sends only selected details', async () => {
+  window.history.replaceState({}, '', '/');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: { id: 1, state: 'Tamil Nadu', district: 'Salem' }, mode: 'firebase', aiConfigured: true, aiProvider: 'Gemini' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/weather?location=Salem&state=Tamil+Nadu') return json({
+      location: 'Salem', temperature: 28, time: '2026-12-27T09:00', forecast: [{ date: '2026-12-27', rain: 65, low: 21, high: 30 }]
+    });
+    if (url === '/api/market-highlights?state=Tamil+Nadu') return json([
+      { district: 'Erode', commodity: 'Onion', market: 'Town', date: '2026-12-26', modal: 2100 }
+    ]);
+    if (url === '/api/chat') return json({ reply: 'Check soil moisture.' });
+    return json([]);
+  });
+  render(<App />);
+  const dialog = document.querySelector('dialog');
+  dialog.showModal = () => dialog.setAttribute('open', '');
+  fireEvent.click(await screen.findByRole('button', { name: 'Open farm chat' }));
+  fireEvent.click(await screen.findByText('Add details (optional)'));
+  const weather = await screen.findByRole('checkbox', { name: /Salem.*Rain chance 65%/ });
+  expect(await screen.findByRole('checkbox', { name: /Erode.*2026-12-26.*2100/ })).not.toBeChecked();
+  fireEvent.click(weather);
+  fireEvent.change(screen.getByLabelText('Ask a farming question'), { target: { value: 'Should I water?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(screen.getByRole('log')).toHaveTextContent('Check soil moisture.'));
+  const request = global.fetch.mock.calls.find(([url]) => url === '/api/chat')[1];
+  expect(JSON.parse(request.body).message).toBe(`Should I water?\n${weather.value}`);
 });
 
 test('farm analytics separates unassigned costs and compares January with December', async () => {

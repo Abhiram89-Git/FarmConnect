@@ -273,7 +273,7 @@ test('home search opens an active equipment suggestion using the keyboard', asyn
   await screen.findByRole('option', { name: /Tractor 45 HP/ });
   fireEvent.keyDown(input, { key: 'ArrowDown' });
   fireEvent.keyDown(input, { key: 'Enter' });
-  expect(screen.getByRole('searchbox', { name: 'Search equipment' })).toHaveValue('Tractor 45 HP');
+  expect(await screen.findByRole('searchbox', { name: 'Search equipment' })).toHaveValue('Tractor 45 HP');
 });
 
 test('shared navigation changes the page and identifies the current route', async () => {
@@ -637,6 +637,29 @@ test('admin previews an announcement and explicitly confirms before publishing',
   fireEvent.click(screen.getByText('Confirm and send to all'));
   expect(await screen.findByText('Accounts notified: 8')).toBeVisible();
   expect(sends).toEqual([{ message: 'Market opening', confirmed: true, requestId: expect.any(String) }]);
+});
+
+test('notifications pause offline and refresh on reconnect', async () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+  let online = false;
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+  try {
+    global.fetch.mockImplementation(async url => {
+      if (url === '/api/session') return json({ mode: 'local', user: { id: 3 } });
+      if (url === '/api/areas' || url === '/api/notifications') return json([]);
+      throw new Error(url);
+    });
+    render(<App />);
+    await screen.findByRole('link', { name: /Notifications/ });
+    expect(global.fetch.mock.calls.some(([url]) => url === '/api/notifications')).toBe(false);
+    online = true;
+    fireEvent(window, new Event('online'));
+    await screen.findByRole('link', { name: 'Notifications (0)' });
+    expect(global.fetch.mock.calls.filter(([url]) => url === '/api/notifications')).toHaveLength(1);
+  } finally {
+    if (original) Object.defineProperty(navigator, 'onLine', original);
+    else delete navigator.onLine;
+  }
 });
 
 test('the bell shows unread orders and marks only the displayed notifications read', async () => {

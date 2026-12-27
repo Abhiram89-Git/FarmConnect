@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useId, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { MapPin, Plus, RefreshCw, Tractor, Wheat } from 'lucide-react'
 import { useFarm, api, matchingNames, VoiceSearch, PhoneRequired } from '../../Farm'
 import { placeName } from '../../placeNames'
@@ -8,7 +8,6 @@ import { Prices } from '../Home/Services'
 import MachineImage from '../Tools/MachineImage'
 import compressPhoto from '../../compressPhoto'
 import { cropNames, CropPicture, CropPicker } from './CropPicker'
-import './index.css'
 
 export function LocationFields({ required = false, state, district, onState, onDistrict }) {
   const { t, areas } = useFarm()
@@ -405,6 +404,10 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
 
 export default function MarketPlace() {
   const { user, area } = useFarm()
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash === '#mandi-title') document.getElementById('mandi-title')?.scrollIntoView()
+  }, [hash])
   const key = `${user?.id}:${area.state}:${area.district}`
   return <div className="trade trade-stack">
     <Listings key={key} kind="crop" />

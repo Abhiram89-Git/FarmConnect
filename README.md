@@ -171,6 +171,10 @@ reloaded on connection loss; save any work after reconnecting.
 
 The service worker caches the production app shell and icons only, not API
 responses, accounts, farm records, photos or orders. It never queues writes.
+Online pages such as Market, My Farm, Tools and dealer administration load
+their code on demand. If a page download fails, reconnect and use **Reload
+page**. Reloading discards unsaved input; it does not resubmit an order.
+Notification polling pauses offline and refreshes on reconnect in a visible tab.
 Clearing site data or browser storage eviction requires another online visit.
 Close all FarmConnect windows and reopen online to activate a pending update.
 

@@ -1,21 +1,52 @@
-import { useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Routes, Route, useLocation } from 'react-router-dom'
 import { CircleUserRound, House, Leaf, MapPin, ShoppingCart, Store, Tractor } from 'lucide-react'
-import Account from './Account'
 import Offline, { AppAccess } from './Offline'
 import { NotificationBell, Notifications, useNotifications } from './Notifications'
-import Dealer, { AdminDashboard, DealerProfile } from './components/Home/Dealer'
 import { adminTitle, farmTitle, FarmProvider, languages, useFarm } from './Farm'
-import MyFarm from './components/Home/MyFarm'
 import { placeName } from './placeNames'
+import './components/MarketPlace/index.css'
 import Home from './components/Home'
-import Plants from './components/Plants'
 import { Cart, Catalog, Orders, useCart } from './components/Home/Shop'
-import MarketPlace from './components/MarketPlace'
-import Tools from './components/Tools'
-import Irrigation from './components/Irrigation'
 import Crops from './components/Crops'
 import './App.css'
+
+const Account = lazy(() => import('./Account'))
+const MyFarm = lazy(() => import('./components/Home/MyFarm'))
+const MarketPlace = lazy(() => import('./components/MarketPlace'))
+const Tools = lazy(() => import('./components/Tools'))
+const Plants = lazy(() => import('./components/Plants'))
+const Irrigation = lazy(() => import('./components/Irrigation'))
+const Dealer = lazy(() => import('./components/Home/Dealer'))
+const AdminDashboard = lazy(() => import('./components/Home/Dealer').then(m => ({ default: m.AdminDashboard })))
+const DealerProfile = lazy(() => import('./components/Home/Dealer').then(m => ({ default: m.DealerProfile })))
+
+class PageBoundary extends Component {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(error) {
+    console.error('FarmConnect page failed', error)
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children
+    const { t } = this.props
+    return <section className="trade trade-panel trade-stack" role="alert">
+      <h1>{t('This page could not load.', 'இந்தப் பக்கத்தை ஏற்ற முடியவில்லை.', 'ఈ పేజీ లోడ్ కాలేదు.', 'यह पेज लोड नहीं हुआ।')}</h1>
+      <p>{t('Check your connection and reload. Unsaved changes may be lost.',
+        'இணைப்பைச் சரிபார்த்து மீண்டும் ஏற்றவும். சேமிக்காத மாற்றங்கள் இழக்கப்படலாம்.',
+        'కనెక్షన్ తనిఖీ చేసి మళ్లీ లోడ్ చేయండి. సేవ్ చేయని మార్పులు పోవచ్చు.',
+        'कनेक्शन जाँचकर फिर लोड करें। बिना सहेजे बदलाव खो सकते हैं।')}</p>
+      <button className="trade-button trade-primary" onClick={() => window.location.reload()}>
+        {t('Reload page','மீண்டும் ஏற்று','మళ్లీ లోడ్ చేయండి','फिर लोड करें')}
+      </button>
+    </section>
+  }
+}
 
 function LocationPicker() {
   const { t, user, area, areas, selectArea, mode } = useFarm()
@@ -66,8 +97,7 @@ function AppLayout() {
     document.title = `${title} | FarmConnect`
   }, [title])
   useEffect(() => {
-    if (pathname === '/marketplace' && hash === '#mandi-title') document.getElementById('mandi-title')?.scrollIntoView()
-    else window.scrollTo(0, 0)
+    if (pathname !== '/marketplace' || hash !== '#mandi-title') window.scrollTo(0, 0)
   }, [pathname, search, hash])
 
   return (
@@ -123,6 +153,8 @@ function AppLayout() {
             {pathname === '/irrigation' && <p>{t('Sample community feed. New posts last until you leave this page.', 'மாதிரி பதிவுகள். இந்தப் பக்கத்தை விட்டு வெளியேறும்போது புதிய பதிவுகள் மறையும்.', 'నమూనా ఫీడ్. ఈ పేజీ వదిలితే కొత్త పోస్ట్‌లు పోతాయి.', 'नमूना फ़ीड। पेज छोड़ने पर नई पोस्ट हट जाएँगी।')}</p>}
           </div>
         )}
+        <PageBoundary key={pathname} t={t}>
+        <Suspense fallback={<p className="farm-loading" role="status">{t('Loading…','ஏற்றுகிறது…','లోడ్ అవుతోంది…','लोड हो रहा है…')}</p>}>
         {user?.suspendedAt && !['/orders', '/dealer', '/tools', '/account', '/notifications'].includes(pathname)
           ? <Navigate to="/account" replace /> : <Routes>
           <Route path="/" element={<Home guides={guides} cart={cart} location={<LocationPicker />} />} />
@@ -142,6 +174,8 @@ function AppLayout() {
           <Route path="/irrigation" element={<Irrigation />} />
           <Route path="/crops" element={<Crops initialQuery={new URLSearchParams(search).get('q')} />} />
         </Routes>}
+        </Suspense>
+        </PageBoundary>
       </main>
     </div>
   )

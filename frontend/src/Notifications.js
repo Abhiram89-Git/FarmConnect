@@ -21,7 +21,7 @@ export function useNotifications(userId) {
     const { signal } = controller
     let loading = false
     async function load() {
-      if (loading || document.hidden) return
+      if (loading || document.hidden || !navigator.onLine) return
       loading = true
       try {
         const rows = await api('/notifications', { signal })
@@ -35,10 +35,12 @@ export function useNotifications(userId) {
     load()
     const timer = setInterval(load, 30000)
     document.addEventListener('visibilitychange', load)
+    window.addEventListener('online', load)
     return () => {
       controller.abort()
       clearInterval(timer)
       document.removeEventListener('visibilitychange', load)
+      window.removeEventListener('online', load)
     }
   }, [userId, pathname, revision])
   const current = feed.userId === userId ? feed : {}

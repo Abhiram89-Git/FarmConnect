@@ -6,7 +6,8 @@ const cacheName = prefix + manifest.find(entry => entry.url.endsWith('index.html
 const assets = new Set(['/farmconnect.svg', '/farmConnect192.png', '/farmConnect512.png', '/manifest.json'])
 for (const { url } of manifest) {
   const { pathname } = new URL(url, self.location.origin)
-  if (pathname.startsWith('/static/')) assets.add(pathname)
+  // Route chunks are online-only. The offline library stays in the entry bundle.
+  if (pathname.startsWith('/static/') && !pathname.includes('.chunk.')) assets.add(pathname)
 }
 
 self.addEventListener('install', event => {

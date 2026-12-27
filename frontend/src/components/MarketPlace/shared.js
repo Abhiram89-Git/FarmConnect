@@ -8,17 +8,18 @@ export function useResults(path, revision, delay = 0) {
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!path) return
-    let active = true
+    const controller = new AbortController()
+    const { signal } = controller
     const timer = setTimeout(async () => {
       try {
-        const rows = await api(path)
-        if (active) setResult({ path, revision, rows, attempt })
+        const rows = await api(path, { signal })
+        if (!signal.aborted) setResult({ path, revision, rows, attempt })
       } catch (error) {
-        if (active) setResult({ path, revision, error, attempt })
+        if (!signal.aborted) setResult({ path, revision, error, attempt })
       }
     }, delay)
     return () => {
-      active = false
+      controller.abort()
       clearTimeout(timer)
     }
   }, [path, revision, delay, attempt])

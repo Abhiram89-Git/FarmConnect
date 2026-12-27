@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Heart, Leaf, ShieldCheck, ShoppingCart, Trash2 } from 'lucide-react'
 import { api, useFarm, VoiceSearch } from '../../Farm'
 import { placeName } from '../../placeNames'
 import { Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
 import './shop.css'
-import { DealerProducts } from './Dealer'
-import { BuyerOrders } from './DealerOrders'
 import { CropPicture, cropNames } from '../MarketPlace/CropPicker'
+
+const DealerProducts = lazy(() => import('./Dealer').then(m => ({ default: m.DealerProducts })))
+const BuyerOrders = lazy(() => import('./DealerOrders').then(m => ({ default: m.BuyerOrders })))
 
 export function useCart() {
   const { user, mode } = useFarm()

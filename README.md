@@ -782,6 +782,19 @@ as schema owner. Deploy the API before the frontend. The nullable `farmData`
 column is included in account backups but not in session or listing responses.
 SQLite upgrades automatically. No additional provider keys are needed.
 
+### Crop photo checks
+
+With Gemini configured, open **My Farm → Crop timeline → Check crop photo**.
+Preview a JPEG, PNG or WebP (up to 15 MB) locally. Avoid faces and personal
+details. Only after consent and **Analyse photo** does FarmConnect send a
+resized, metadata-stripped JPEG, crop name and language to Google Gemini.
+Google's data policies and usage limits apply. No other farm records are sent.
+FarmConnect stores no photo or result history. Closing clears the preview
+and result, but cannot recall a submission. The authenticated endpoint
+`POST /api/crop-check` allows five attempts per minute per account per instance.
+AI suggestions are not a diagnosis; consult a local agricultural officer
+before treatment. No database migration is required for this check.
+
 ## Netlify Free pilot (separate from the Vercel test site)
 
 [Netlify Free](https://www.netlify.com/pricing/) allows a limited pilot,

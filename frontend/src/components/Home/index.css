@@ -13,6 +13,8 @@
 .farm-totals strong { display: block; font-size: 1.35em; font-variant-numeric: tabular-nums; }
 .my-farm .crop-art { width: 72px; }
 .my-farm progress { width: 100%; accent-color: var(--green); }
+.crop-check img { width: 100%; max-height: 260px; object-fit: contain; }
+.crop-check p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .farm-record { border-top: 1px solid var(--line); padding-top: 10px; }
 .farm-record > span { flex: 1 1 12rem; }
 .farm-record time { color: var(--muted); }

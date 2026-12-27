@@ -297,6 +297,39 @@ function geminiResponse(answer) {
   return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(answer) }] } }] })
 }
 
+test('crop checks require consent and send only a sanitized image with crop and language context', async () => {
+  process.env.GEMINI_API_KEY = 'test'
+  const sharp = require('sharp')
+  const image = await sharp({ create: { width: 1100, height: 100, channels: 3, background: 'green' } })
+    .png().withMetadata().toBuffer()
+  const body = { crop: 'paddy', lang: 'ta', photo: image.toString('base64'), consent: true, name: 'Private Field' }
+  const check = (changes, auth = true) => localFetch(base + '/crop-check', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth ? 'test' : '' },
+    body: JSON.stringify({ ...body, ...changes })
+  })
+  assert.equal((await check({}, false)).status, 401)
+  assert.equal((await check({ consent: 'true' })).status, 400)
+  assert.equal((await check({ photo: null })).status, 400)
+  assert.equal((await check({ crop: 'unknown' })).status, 400)
+  assert.equal(provider.mock.callCount(), 0)
+  provider.mock.mockImplementationOnce(() => geminiResponse({ farming: true, reply: 'Leaf discoloration' }))
+  const result = await check({})
+  assert.equal(result.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await result.json(), { reply: 'Leaf discoloration' })
+  const payload = provider.mock.calls[0].arguments[1].body
+  assert.doesNotMatch(payload, /Private Field/)
+  const { systemInstruction, contents } = JSON.parse(payload)
+  assert.match(systemInstruction.parts[0].text, /Tamil/)
+  const [prompt, photo] = contents[0].parts
+  assert.match(prompt.text, /paddy/)
+  const metadata = await sharp(Buffer.from(photo.inlineData.data, 'base64')).metadata()
+  assert.equal(metadata.format, 'jpeg')
+  assert.equal(metadata.width, 960)
+  assert.equal(metadata.exif, undefined)
+  provider.mock.mockImplementationOnce(() => geminiResponse({ farming: false, reply: 'Unrelated' }))
+  assert.deepEqual(await (await check({})).json(), { declined: true })
+})
+
 test('Gemini uses conversational roles, localized instructions and a server-side key', async () => {
   process.env.GEMINI_API_KEY = 'test'
   provider.mock.mockImplementationOnce(() => geminiResponse({ farming: true, reply: 'మీ నేల రకం ఏమిటి?' }))

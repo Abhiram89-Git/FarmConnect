@@ -65,7 +65,7 @@ function createApp({ database, local = false, deliverCode, postgresPool } = {}) 
     next();
   });
   app.use(express.json({ limit: '24kb', type: req =>
-    req.is('application/json') && !/^\/api\/(?:dealer\/stock(?:\/\d+)?|listings|profile)\/?$/i.test(req.path)
+    req.is('application/json') && !/^\/api\/(?:dealer\/stock(?:\/\d+)?|listings|profile|crop-check)\/?$/i.test(req.path)
   }), cookieParser());
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
   app.get('/api/ready', async (req, res) => {

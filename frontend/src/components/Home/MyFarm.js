@@ -6,6 +6,7 @@ import { cropNames, CropPicture } from '../MarketPlace/CropPicker'
 import { Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
 import { FarmChat } from './index'
 import { Weather } from './Services'
+import CropCheck from './CropCheck'
 
 export default function MyFarm() {
   const { t } = useFarm()
@@ -17,7 +18,7 @@ export default function MyFarm() {
 }
 
 function Dashboard({ initial }) {
-  const { t, lang, area, aiConfigured } = useFarm()
+  const { t, lang, area, aiConfigured, aiProvider } = useFarm()
   const [farm, setFarm] = useState(initial)
   const [editor, setEditor] = useState(initial.name ? null : { kind: 'farm' })
   const [chatCrop, setChatCrop] = useState('')
@@ -140,6 +141,7 @@ function Dashboard({ initial }) {
               }}>{labels.assistant}</button>}
               <Link to={`/crops?q=${encodeURIComponent(names[row.crop])}`}>{t('Crop guide','பயிர் வழிகாட்டி','పంటల గైడ్','फ़सल गाइड')}</Link>
             </div>
+            {aiProvider === 'Gemini' && <CropCheck key={row.crop} crop={row.crop} />}
           </article>
         })}</div>}
         <section className="trade-panel trade-stack">

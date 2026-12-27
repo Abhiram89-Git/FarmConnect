@@ -7,9 +7,8 @@
       "source": "/api/:path*",
       "destination": "https://farmconnect-test-api.onrender.com/api/:path*"
     },
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
+    { "source": "/", "destination": "/index.html" },
+    { "source": "/:page(planner|marketplace|tools|crops|plants|fertilizers)", "destination": "/:page.html" },
+    { "source": "/(.*)", "destination": "/app.html" }
   ]
 }

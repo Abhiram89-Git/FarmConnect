@@ -162,6 +162,34 @@ can sign in to test accounts. Local mode refuses production startup.
    the browser provider. Legacy catalog details, sample posts and some
    provider messages remain in English. Listings retain their original text.
 
+## Smart farm planner
+
+Open **Home → Smart farm planner** (`/planner`) without signing in. Soil type
+and Kharif/Rabi filters compare the eight existing crop guide examples.
+Named state examples (including Telangana [rice](https://invest.telangana.gov.in/sectors/food-processing/)
+and [cotton](https://invest.telangana.gov.in/sectors/textiles-and-apparel/))
+and [Coimbatore district crops](https://coimbatore.nic.in/agriculture/)
+are prioritised where available; other matches are general examples, not
+district suitability predictions. Confirm local conditions with an extension
+officer. The planner uses up to three fresh district forecast days and skips
+weather-specific advice for stale forecasts.
+
+Enter pH and the **lab's own** low/medium/high N, P and K ratings manually.
+These inputs stay in page memory. The planner explains results without
+prescribing doses. Select a need to find a scheme and verify eligibility,
+deadlines and local participation on the official site.
+
+## Search and sharing
+
+`npm run build` in `frontend` runs `postbuild.js` to generate public page
+metadata, the sitemap and a `noindex` fallback for non-public routes. Vercel
+serves these HTML files before React runs, including for social crawlers.
+Keep `src/pages.json` and `vercel.json` in sync when adding public paths.
+Change the canonical origin in `src/pages.json` if the production domain moves.
+After deployment, verify ownership in Google Search Console and submit
+`https://farm-connect-oybh.vercel.app/sitemap.xml`. Indexing is not automatic
+or guaranteed. `noindex` is not an access control.
+
 ## District discovery and agricultural sources
 
 On Home, **Find nearby districts** requests location only after a tap. It

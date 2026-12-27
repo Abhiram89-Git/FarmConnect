@@ -1,0 +1,12 @@
+{
+  "origin": "https://farm-connect-oybh.vercel.app",
+  "pages": {
+    "/": ["FarmConnect | Crop Guides, Weather and Mandi Prices", "Explore Indian crop markets, district weather, equipment hire and farming guides in English, Tamil, Telugu and Hindi."],
+    "/planner": ["Smart Farm Planner | FarmConnect", "Compare crops by soil and season, interpret soil test results, review district weather and find government schemes for your farming needs."],
+    "/marketplace": ["Crop Marketplace and Mandi Prices | FarmConnect", "Browse farmer listings and check dated government mandi prices by state, district and commodity. Availability varies by location."],
+    "/tools": ["Farm Equipment and Tractor Hire | FarmConnect", "Explore farm machinery, compare operator rates where available and request equipment hire for your district."],
+    "/crops": ["Indian Crop Guide | FarmConnect", "Compare growing seasons, soil types and water needs for rice, cotton, maize, chilli and other crops."],
+    "/plants": ["Seeds and Farm Supplies | FarmConnect", "Explore seed and agricultural supply information and find resources for planning your next crop."],
+    "/fertilizers": ["Fertilizers and Farm Inputs | FarmConnect", "Compare example farm input packs and prices in the demo catalogue or check participating dealers for stock near your delivery PIN."]
+  }
+}

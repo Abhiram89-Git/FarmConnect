@@ -5,7 +5,7 @@ import { locationLabel } from '../../placeNames'
 import { FaFilter, FaRedo, FaMapMarkerAlt } from 'react-icons/fa'
 
 // Enhanced Crops Data
-const cropGuide = t => [
+export const cropGuide = t => [
   {
     id: 1,
     name: 'Rice',
@@ -21,7 +21,7 @@ const cropGuide = t => [
     cycleDays: '120-150',
     avgYield: '50-60',
     marketPrice: '₹2000-3000',
-    suitableDist: 'Tamil Nadu, Andhra Pradesh',
+    suitableDist: 'Tamil Nadu, Andhra Pradesh, Telangana',
     suppliers: '18 suppliers',
     contact: '9876543230',
     rating: 4.6,
@@ -46,7 +46,7 @@ const cropGuide = t => [
     cycleDays: '160-180',
     avgYield: '15-20',
     marketPrice: '₹5000-7000',
-    suitableDist: 'Andhra Pradesh, Karnataka',
+    suitableDist: 'Andhra Pradesh, Karnataka, Telangana',
     suppliers: '12 suppliers',
     contact: '9876543231',
     rating: 4.4,
@@ -216,7 +216,7 @@ export function cropSuggestions(value, t) {
     .map(crop => ({ label: t(crop.name, ...crop.names) }))
 }
 
-function soilName(soil, t) {
+export function soilName(soil, t) {
   return {
     Clay: t('Clay','களிமண்','బంకమట్టి','चिकनी मिट्टी'),
     Loamy: t('Loamy','வண்டல் கலந்த மண்','లోమీ నేల','दोमट'),

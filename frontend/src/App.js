@@ -9,9 +9,11 @@ import './components/MarketPlace/index.css'
 import Home from './components/Home'
 import { Cart, Catalog, Orders, useCart } from './components/Home/Shop'
 import Crops from './components/Crops'
+import site from './pages.json'
 import './App.css'
 
 const Account = lazy(() => import('./Account'))
+const Planner = lazy(() => import('./components/Home/Planner'))
 const MyFarm = lazy(() => import('./components/Home/MyFarm'))
 const MarketPlace = lazy(() => import('./components/MarketPlace'))
 const Tools = lazy(() => import('./components/Tools'))
@@ -77,6 +79,7 @@ function AppLayout() {
     { path: '/tools', label: t('Tools','கருவிகள்','పరికరాలు','औज़ार'), icon: Tractor }
   ]
   const guides = {
+    '/planner': t('Smart farm planner','வேளாண் திட்டமிடல்','వ్యవసాయ ప్రణాళిక','स्मार्ट खेती योजना'),
     '/plants': t('Seeds and supplies','விதைகள் மற்றும் உரங்கள்','విత్తనాలు, ఎరువులు','बीज और खाद'),
     '/irrigation': t('Community','சமூகம்','సమాజం','समुदाय'),
     '/crops': t('Crop guide','பயிர் வழிகாட்டி','పంటల గైడ్','फ़सल गाइड')
@@ -94,8 +97,23 @@ function AppLayout() {
   }, [])
 
   useEffect(() => {
-    document.title = `${title} | FarmConnect`
-  }, [title])
+    const { origin, pages } = site
+    const page = pages[pathname]
+    document.title = page && lang === 'en' ? page[0] : `${title} | FarmConnect`
+    function tag(selector, attributes) {
+      const existing = document.head.querySelector(selector)
+      if (!attributes) return existing?.remove()
+      const node = existing || document.createElement(selector.split('[')[0])
+      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value)
+      if (!existing) document.head.append(node)
+    }
+    tag('meta[name="robots"]', !page && { name: 'robots', content: 'noindex' })
+    tag('link[rel="canonical"]', page && { rel: 'canonical', href: origin + pathname })
+    tag('meta[name="description"]', page && { name: 'description', content: page[1] })
+    for (const [key, content] of Object.entries({ title: document.title, description: page?.[1], url: origin + pathname, image: `${origin}/farmconnect-share.png` })) {
+      tag(`meta[property="og:${key}"]`, page && { property: `og:${key}`, content })
+    }
+  }, [title, pathname, lang])
   useEffect(() => {
     if (pathname !== '/marketplace' || hash !== '#mandi-title') window.scrollTo(0, 0)
   }, [pathname, search, hash])
@@ -146,7 +164,7 @@ function AppLayout() {
             </>}
           </div>
         </section>}
-        {!user?.suspendedAt && ['/fertilizers', '/marketplace', '/tools', '/cart'].includes(pathname) && <LocationPicker />}
+        {!user?.suspendedAt && ['/fertilizers', '/marketplace', '/tools', '/cart', '/planner'].includes(pathname) && <LocationPicker />}
         {guides[pathname] && (
           <div className="page-intro">
             <h1>{title}</h1>
@@ -169,6 +187,7 @@ function AppLayout() {
           <Route path="/dealer" element={user?.admin && user.phone === null ? <Navigate to="/admin" replace /> : <Dealer key={user?.id} />} />
           <Route path="/dealers/:id" element={<DealerProfile />} />
           <Route path="/plants" element={<Plants />} />
+          <Route path="/planner" element={<Planner />} />
           <Route path="/marketplace" element={<MarketPlace />} />
           <Route path="/tools" element={<Tools />} />
           <Route path="/irrigation" element={<Irrigation />} />

@@ -59,6 +59,40 @@ test('the offline library switches guides and languages without loading accounts
   expect(global.fetch).not.toHaveBeenCalled();
 });
 
+test('planner distinguishes guide examples from local matches and keeps soil results on device', async () => {
+  window.history.replaceState({}, '', '/planner?source=share');
+  const api = global.fetch;
+  global.fetch = jest.fn(url => url.startsWith('/api/weather?') ? json({
+    stale: true, forecast: [{ date: '2026-12-27', low: 20, high: 32, rain: 90 }]
+  }) : api(url));
+  render(<App />);
+  await screen.findByText('Compare crops');
+  expect(document.querySelector('link[rel="canonical"]').href).toBe('https://farm-connect-oybh.vercel.app/planner');
+  fireEvent.change(screen.getByLabelText('Farm location'), { target: { value: '0' } });
+  expect(await screen.findByText(/No fresh forecast/)).toBeVisible();
+  expect(screen.queryByText(/Rain likely/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Soil type'), { target: { value: 'Clay' } });
+  expect(screen.getByRole('link', { name: /Rice.*Tamil Nadu/ })).toHaveAttribute('href', '/crops?q=Rice');
+  fireEvent.change(screen.getByLabelText('Growing season'), { target: { value: 'Rabi' } });
+  expect(screen.getByText(/No exact guide match/)).toBeVisible();
+  fireEvent.click(screen.getByText('Show all crops'));
+  expect(screen.getByRole('link', { name: /Rice.*Tamil Nadu/ })).toBeVisible();
+  const before = global.fetch.mock.calls.length;
+  fireEvent.change(screen.getByLabelText('pH'), { target: { value: '15' } });
+  expect(screen.getByText(/Enter pH/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText('pH'), { target: { value: '5.8' } });
+  expect(screen.getByText(/5.8 · Acidic/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Nitrogen (N)'), { target: { value: 'low' } });
+  expect(screen.getByText(/N · Low:/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText('What do you need?'), { target: { value: 'insurance' } });
+  expect(screen.getByRole('link', { name: /Apply via Farmer Corner/ })).toHaveAttribute('href', 'https://pmfby.gov.in/');
+  expect(global.fetch).toHaveBeenCalledTimes(before);
+  fireEvent.click(screen.getByRole('link', { name: 'Sign in' }));
+  await screen.findByRole('heading', { name: 'Sign in or register' });
+  expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+  expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+});
+
 test('home keeps shopping one tap away and moves My Farm into the main navigation', async () => {
   window.history.replaceState({}, '', '/');
   render(<App />);
@@ -70,6 +104,7 @@ test('home keeps shopping one tap away and moves My Farm into the main navigatio
   const tabs = within(screen.getByRole('navigation')).getAllByRole('link');
   expect(tabs.map(tab => tab.textContent)).toEqual(['Home', 'Market', 'My Farm', 'Tools']);
   expect(screen.getByRole('link', { name: 'Shop' })).toHaveAttribute('href', '/fertilizers');
+  expect(screen.getByRole('link', { name: 'Smart farm planner' })).toHaveAttribute('href', '/planner');
   const weather = screen.getByRole('heading', { level: 2, name: 'Local weather' });
   expect(weather.compareDocumentPosition(screen.getByRole('link', { name: 'Community' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Dark mode' }));

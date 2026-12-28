@@ -115,6 +115,9 @@ export function Weather() {
   return <section className="weather-card">
     <div className="weather-header">
       <h2><CloudSun aria-hidden="true" /> {t('Local weather', 'உள்ளூர் வானிலை', 'స్థానిక వాతావరణం', 'स्थानीय मौसम')}</h2>
+      <button className="farm-soft" disabled={status.busy} onClick={checkLocation}><LocateFixed size={16} /> {locating
+        ? t('Locating…', 'இருப்பிடம் தேடுகிறது…', 'స్థానాన్ని గుర్తిస్తోంది…', 'लोकेशन ढूँढ रहे हैं…')
+        : t('Use my location', 'என் இருப்பிடம்', 'నా స్థానం', 'मेरा स्थान')}</button>
     </div>
     <div className="weather-controls">
       <form className="farm-row" onSubmit={submit}>
@@ -124,9 +127,6 @@ export function Weather() {
           ? t('Checking…', 'பார்க்கிறோம்…', 'చూస్తున్నాం…', 'जाँच रहे हैं…')
           : t('Check', 'பார்க்க', 'చూడండి', 'देखें')}</button>
       </form>
-      <button className="farm-soft" disabled={status.busy} onClick={checkLocation}><LocateFixed size={16} /> {locating
-        ? t('Locating…', 'இருப்பிடம் தேடுகிறது…', 'స్థానాన్ని గుర్తిస్తోంది…', 'लोकेशन ढूँढ रहे हैं…')
-        : t('Use my location', 'என் இருப்பிடம்', 'నా స్థానం', 'मेरा स्थान')}</button>
     </div>
     {showHint && <p role="alert">{t('Type at least 2 letters of your town, for example Khammam.', 'உங்கள் ஊரின் பெயரில் குறைந்தது 2 எழுத்துகளை உள்ளிடவும்.', 'మీ ఊరి పేరులో కనీసం 2 అక్షరాలు నమోదు చేయండి.', 'अपने शहर के नाम के कम से कम 2 अक्षर लिखें।')}</p>}
     {towns.error && <p role="status">{t('Suggestions unavailable. Enter a town and press Check.', 'நகரத்தை உள்ளிட்டு பார்க்கவும்.', 'పట్టణం నమోదు చేసి చూడండి.', 'शहर दर्ज करके देखें।')}</p>}
@@ -154,7 +154,7 @@ export function Weather() {
       {data.forecast.length > 0 && <details>
         <summary>{t('Forecast · rain chance', 'முன்னறிவிப்பு · மழை வாய்ப்பு', 'సూచన · వర్షం అవకాశం', 'पूर्वानुमान · बारिश की संभावना')}</summary>
         <div className="week-forecast">{data.forecast.map(day => <div key={day.date}>
-          <span>{date.format(new Date(`${day.date}T12:00`))}</span>
+          <strong><time dateTime={day.date}>{date.format(new Date(`${day.date}T12:00`))}</time></strong>
           <span>{day.low}–{day.high}°C · {day.rain}%</span>
           {Number.isFinite(day.wind) && <small>{t('Max wind','அதிகபட்ச காற்று','గరిష్ఠ గాలి','अधिकतम हवा')}: {day.wind} km/h</small>}
           {!data.stale && farmAlerts(day).map(key => <small key={key}>{advice[key]}</small>)}
@@ -500,7 +500,7 @@ function Conversation({ useAI, lang, cycle }) {
       <option value="">{t('Choose a crop (optional)','பயிரைத் தேர்ந்தெடுக்கவும் (விருப்பம்)','పంటను ఎంచుకోండి (ఐచ్ఛికం)','फ़सल चुनें (वैकल्पिक)')}</option>
       {Object.entries(cropNames(t)).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
     </select>}
-    {useAI && !history.length && !busy && <p>{t('What’s happening on your farm? Tell me which crop or animal you’re caring for.', 'உங்கள் பண்ணையில் என்ன பிரச்சினை? பயிர் அல்லது கால்நடை பற்றிச் சொல்லுங்கள்.', 'మీ పొలంలో ఏం జరుగుతోంది? పంట లేదా పశువు గురించి చెప్పండి.', 'आपके खेत में क्या हो रहा है? अपनी फ़सल या पशु के बारे में बताइए।')}</p>}
+    {useAI && !crop && !history.length && !busy && <p>{t('What’s happening on your farm? Tell me which crop or animal you’re caring for.', 'உங்கள் பண்ணையில் என்ன பிரச்சினை? பயிர் அல்லது கால்நடை பற்றிச் சொல்லுங்கள்.', 'మీ పొలంలో ఏం జరుగుతోంది? పంట లేదా పశువు గురించి చెప్పండి.', 'आपके खेत में क्या हो रहा है? अपनी फ़सल या पशु के बारे में बताइए।')}</p>}
     <div role="log" className="farm-log" ref={log}>
       {history.map((item, i) => <p key={i}><strong>{item.role === 'assistant' ? (useAI ? 'AI' : t('Guide','வழிகாட்டி','గైడ్','गाइड')) : t('You', 'நீங்கள்', 'మీరు', 'आप')}: </strong>{item.content}
         {item.role === 'assistant' && voice.supported && <button className="farm-soft reply-voice" disabled={mic.listening || busy} onClick={() => voice.play(item)}>
@@ -525,7 +525,7 @@ function Conversation({ useAI, lang, cycle }) {
       'ब्राउज़र आवाज़ ऑनलाइन प्रोसेस कर सकता है। भेजने से पहले पाठ जाँचें।')}</small>}
     {mic.listening && <small role="status">{t('Listening…','கேட்கிறது…','వింటోంది…','सुन रहे हैं…')}</small>}
     {(mic.error || voice.error) && <small role="alert">{mic.error || voice.error}</small>}
-    {useAI && <button className="farm-soft" aria-expanded={sharing} disabled={busy} onClick={() => {
+    {useAI && <button className="farm-soft chat-add-details" aria-expanded={sharing} disabled={busy} onClick={() => {
       setSharing(!sharing)
       setTooLong(false)
     }}>{t('Add details (optional)','தகவல் சேர்க்க (விருப்பம்)','వివరాలు జోడించండి (ఐచ్ఛికం)','विवरण जोड़ें (वैकल्पिक)')}</button>}
@@ -545,7 +545,7 @@ function Conversation({ useAI, lang, cycle }) {
       </button>}
       <button disabled={busy || mic.listening || !message.trim()}><Sprout size={18} /> {t('Send', 'அனுப்பு', 'పంపండి', 'भेजें')}</button>
     </form>
-    {!busy && !mic.listening && !sharing && <div className="chat-suggestions">
+    {!busy && !mic.listening && !sharing && (!useAI || !history.length || query) && <div className="chat-suggestions">
       {suggestions.slice(0, 3).map(({ question }) =>
         <button className="farm-soft" key={question} onClick={() => send(question)}>{question}</button>)}
     </div>}

@@ -174,6 +174,9 @@ test('My Farm shows personal totals and opens crop chat without sending records'
   render(<App />);
   await screen.findByText('River plot');
   expect(screen.getByText('₹200.15')).toBeInTheDocument();
+  expect(screen.getByText('Fuel')).not.toBeVisible();
+  fireEvent.click(screen.getByText('Farm transactions (2)'));
+  expect(screen.getByText('Fuel')).toBeVisible();
   expect(screen.getByRole('progressbar')).toHaveAttribute('value', '100');
   const dialog = document.querySelector('dialog');
   dialog.showModal = () => dialog.setAttribute('open', '');
@@ -300,8 +303,12 @@ test('Gemini carries the selected crop across follow-ups and keeps local guide q
     fireEvent.change(screen.getByLabelText('Ask a farming question'), { target: { value } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   }
+  expect(within(dialog).getByRole('button', { name: 'Why are my leaves turning yellow?' })).toBeVisible();
   send('How to water?');
   await screen.findByText('Reply 1');
+  expect(within(dialog).queryByRole('button', { name: 'Why are my leaves turning yellow?' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Ask a farming question'), { target: { value: 'trac' } });
+  expect(within(dialog).getByRole('button', { name: 'How do I rent a tractor?' })).toBeVisible();
   send('How often?');
   await screen.findByText('Reply 2');
   expect(requests[1]).toEqual({ lang: 'en', crop: 'cotton', message: 'How often?', history: [

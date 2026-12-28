@@ -96,16 +96,17 @@ function Dashboard({ initial, refreshBell }) {
   return <>
     <div className="trade trade-stack my-farm">
       {farm.name && <section className="trade-panel trade-stack farm-overview">
-        <div className="trade-row">
-          <Sprout aria-hidden="true" /><h2>{farm.name}</h2>
-          <span>{labels.acres}: {farm.acres}</span>
+        <div className="trade-row farm-identity">
+          <Sprout aria-hidden="true" />
+          <div><h2>{farm.name}</h2><small>{labels.acres}: {farm.acres}</small></div>
+          {!editor && <button className="trade-button" disabled={busy} onClick={() => setEditor({ kind: 'farm' })}>{labels.farm}</button>}
         </div>
         <div className="farm-totals">
           {Object.entries({ ...totals, balance: totals.income - totals.expense }).map(([key, value]) =>
-            <div key={key}><small>{labels[key]}</small><strong>{money(value)}</strong></div>)}
+            <div key={key}><small>{labels[key]}</small><strong className={value < 0 ? 'farm-loss' : undefined}>{money(value)}</strong></div>)}
         </div>
-        {!editor && <div className="trade-row">
-          {['crops', 'tasks', 'ledger', 'farm'].map(key => <button key={key} disabled={busy}
+        {!editor && <div className="farm-actions">
+          {['crops', 'tasks', 'ledger'].map(key => <button key={key} disabled={busy}
             className={`trade-button${key === 'crops' ? ' trade-primary' : ''}`} onClick={() => setEditor({ kind: key })}>{labels[key]}</button>)}
           <button className="trade-button" aria-expanded={analytics} onClick={() => setAnalytics(!analytics)}>{labels.analytics}</button>
         </div>}
@@ -181,11 +182,14 @@ function Dashboard({ initial, refreshBell }) {
           const elapsed = Math.round(100 * (Date.parse(today) - start) / (Date.parse(row.harvest) - start))
           const percent = Math.max(0, Math.min(100, elapsed))
           const days = (Date.parse(row.harvest) - Date.parse(today)) / 86400000
-          return <article className="trade-panel trade-stack" key={row.id}>
+          return <article className="trade-panel trade-stack farm-cycle" key={row.id}>
             <div className="trade-row"><CropPicture crop={row.crop} name={names[row.crop]} /><h3>{names[row.crop]}</h3>{remove('crops', row)}</div>
-            <span>{labels.sowing}: {date(row.sowing)}</span>
-            <span>{labels.harvest}: {date(row.harvest)}</span>
-            <strong>{new Intl.RelativeTimeFormat(`${lang}-IN`, { numeric: 'auto' }).format(days, 'day')}</strong>
+            <div className="cycle-dates">
+              <div><small>{labels.sowing}</small><time dateTime={row.sowing}>{date(row.sowing)}</time></div>
+              <div><small>{labels.harvest}</small><time dateTime={row.harvest}>{date(row.harvest)}</time>
+                <strong>{new Intl.RelativeTimeFormat(`${lang}-IN`, { numeric: 'auto' }).format(days, 'day')}</strong>
+              </div>
+            </div>
             <label>{t('Planned time elapsed','திட்டமிட்ட காலம் கடந்தது','గడిచిన ప్రణాళిక కాలం','नियोजित समय बीता')}: {percent}%
               <progress value={percent} max="100" /></label>
             <div className="trade-row">
@@ -202,8 +206,8 @@ function Dashboard({ initial, refreshBell }) {
             {aiProvider === 'Gemini' && <CropCheck key={row.crop} crop={row.crop} />}
           </article>
         })}</div>}
-        <section className="trade-panel trade-stack">
-          <h2>{t('Farm transactions','பண்ணை பரிவர்த்தனைகள்','పొలం లావాదేవీలు','खेत के लेनदेन')} ({ledger.length})</h2>
+        {ledger.length > 0 && <details className="trade-panel farm-ledger">
+          <summary>{t('Farm transactions','பண்ணை பரிவர்த்தனைகள்','పొలం లావాదేవీలు','खेत के लेनदेन')} ({ledger.length})</summary>
           {ledger.map(row => <div className="trade-row farm-record" key={row.id}>
             <span>{row.label}<br /><small>{names[row.crop] || labels.unassigned} · {categories[row.category] || labels.unassigned}</small></span>
             <time dateTime={row.date}>{date(row.date)}</time>
@@ -213,7 +217,7 @@ function Dashboard({ initial, refreshBell }) {
               window.scrollTo(0, 0)
             }}>{labels.tags}</button>{remove('ledger', row)}
           </div>)}
-        </section>
+        </details>}
       </>}
     </div>
     <div className="farm-updates"><Weather key={`${area.state}:${area.district}`} /></div>

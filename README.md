@@ -375,6 +375,7 @@ service-account credentials or secrets in React environment variables.
   crop before the first message; **New chat** resets it. Switching between
   AI and **Built-in guides** starts a fresh conversation. Guide questions
   are not sent to Gemini.
+  After an AI reply, start typing to see suggested questions again.
   In AI chat, **Add details (optional)** previews district weather and dated
   saved mandi quotes, including the actual source district. Stale weather
   is excluded. Opening chat from a My Farm crop also offers the percentage
@@ -990,7 +991,7 @@ use the same scale for income and expenses. The overview above the report
 always covers all dates. Profit/loss is recorded income minus expenses,
 not a verified profit statement. All dates use the transaction date.
 
-Crop and category are optional. Use **Edit tags** in Farm transactions to
+Crop and category are optional. Expand **Farm transactions** and use **Edit tags** to
 assign or clear them without changing the original transaction. Crop totals
 combine all cycles of that crop; unassigned entries remain in totals and
 are shown separately, not apportioned across crops. Category percentages

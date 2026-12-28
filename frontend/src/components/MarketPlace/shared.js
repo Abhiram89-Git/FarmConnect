@@ -3,6 +3,14 @@ import { Phone } from 'lucide-react'
 import { api, useFarm } from '../../Farm'
 import { actionError } from '../../actionErrors'
 
+export function OrderAddress({ order }) {
+  const { t } = useFarm()
+  return <details className="order-address">
+    <summary>{t('Delivery address','விநியோக முகவரி','డెలివరీ చిరునామా','डिलीवरी पता')}</summary>
+    <p>{order.address} · {order.pin}</p>
+  </details>
+}
+
 export function BrowseFilters({ active, children }) {
   const { t } = useFarm()
   const count = active.filter(Boolean).length

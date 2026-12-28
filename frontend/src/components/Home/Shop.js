@@ -1,9 +1,9 @@
 import { lazy, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Heart, Leaf, ShieldCheck, ShoppingCart, Trash2 } from 'lucide-react'
+import { ArrowLeft, Heart, Leaf, Package, ShieldCheck, ShoppingCart, Trash2 } from 'lucide-react'
 import { api, useFarm, VoiceSearch } from '../../Farm'
 import { placeName } from '../../placeNames'
-import { BrowseFilters, Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
+import { BrowseFilters, Failure, OrderAddress, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
 import './shop.css'
 import ShareOffer from '../ShareOffer'
 import { CropPicture, cropNames } from '../MarketPlace/CropPicker'
@@ -353,7 +353,7 @@ function Shop({ cart, owner }) {
   const cartLink = <Link className="trade-button trade-primary" to="/cart"><ShoppingCart size={18} />{t('View cart','கூடை','కార్ట్','कार्ट')} ({cart.count})</Link>
   if (params.has('product') && !products.rows && !products.error) return <LoadingProducts />
   if (params.has('product')) return <div className="trade trade-stack shop">
-    <div className="trade-row">
+    <div className="trade-row shop-heading">
       <Link className="trade-button" to={productUrl(null)}><ArrowLeft size={18} />{t('All products','அனைத்து பொருட்கள்','అన్ని ఉత్పత్తులు','सभी उत्पाद')}</Link>
       {cartLink}
     </div>
@@ -363,13 +363,17 @@ function Shop({ cart, owner }) {
       <article className="trade-panel product-detail">
         <Pack product={selected} featured />
         <div className="trade-stack">
-          <div className="trade-row product-meta"><strong>{selected.shop} · {categories(t)[selected.kind]}</strong>{heart(selected)}</div>
-          <h1>{t(...selected.name)}</h1>
-          <ShareOffer path={`/fertilizers?product=${selected.id}`} title={`${t('Demo','மாதிரி','నమూనా','डेमो')} · ${t(...selected.name)} · ${selected.pack}`} />
-          <strong className="pack-stock">{area.district
-            ? `${t('In stock','இருப்பில் உள்ளது','నిల్వ ఉంది','उपलब्ध')} · ${placeName(area.district, t)}`
-            : t('Choose district','மாவட்டம் தேர்வு','జిల్లా ఎంచుకోండి','ज़िला चुनें')}</strong>
+          <div className="trade-row product-meta">
+            <div>
+              <h1>{t(...selected.name)}</h1>
+              <small>{selected.shop} · {categories(t)[selected.kind]}</small>
+            </div>
+            {heart(selected)}
+          </div>
           <div className="product-purchase">
+            <strong className="purchase-stock">{area.district
+              ? `${t('In stock','இருப்பில் உள்ளது','నిల్వ ఉంది','उपलब्ध')} · ${placeName(area.district, t)}`
+              : t('Choose district','மாவட்டம் தேர்வு','జిల్లా ఎంచుకోండి','ज़िला चुनें')}</strong>
             <div className="trade-row">
               <div><strong>{rupees(selected.price, lang)}</strong> / {selected.pack}<UnitPrice product={selected} /></div>
               <Quantity cart={cart} product={selected} />
@@ -381,6 +385,7 @@ function Shop({ cart, owner }) {
           </div>
           <p>{description(selected, t)}</p>
           <small>{t('Check the crop, safety instructions and directions on the label before use.', 'பயன்படுத்தும் முன் பயிர், பாதுகாப்பு மற்றும் லேபிள் வழிமுறைகளைப் பார்க்கவும்.', 'వాడే ముందు లేబుల్‌లో పంట, భద్రత, సూచనలు చూడండి.', 'उपयोग से पहले लेबल पर फ़सल, सुरक्षा और निर्देश देखें।')}</small>
+          <ShareOffer path={`/fertilizers?product=${selected.id}`} title={`${t('Demo','மாதிரி','నమూనా','डेमो')} · ${t(...selected.name)} · ${selected.pack}`} />
         </div>
       </article>
       {recommendations}
@@ -521,9 +526,9 @@ export function Cart({ cart }) {
     })
   }
   return <div className="trade trade-stack shop">
-    <div className="trade-row"><h1>{t('Cart','கூடை','కార్ట్','कार्ट')}</h1>
-      <Link to="/fertilizers">{t('Shop','கடை','షాప్','दुकान')}</Link>
-      <Link to="/orders">{t('My orders','என் ஆர்டர்கள்','నా ఆర్డర్లు','मेरे ऑर्डर')}</Link>
+    <div className="trade-row cart-heading"><h1>{t('Cart','கூடை','కార్ట్','कार्ट')}</h1>
+      <Link className="trade-button" to="/fertilizers"><ArrowLeft size={16} aria-hidden="true" />{t('Shop','கடை','షాప్','दुकान')}</Link>
+      <Link className="trade-button" to="/orders"><Package size={16} aria-hidden="true" />{t('My orders','என் ஆர்டர்கள்','నా ఆర్డర్లు','मेरे ऑर्डर')}</Link>
     </div>
     <Demo />
     {!cart.count ? <section className="trade-panel empty-cart">
@@ -536,9 +541,9 @@ export function Cart({ cart }) {
         {items.length > 1 && <a className="trade-button cart-jump" href="#cart-summary">{summary} · {rupees(total, lang)} ↓</a>}
         {items.map(p => <article key={p.id} className="trade-panel cart-line">
           <Pack product={p} />
-          <div>{unavailable.includes(p) ? <strong>{t(...p.name)}</strong>
+          <div className="cart-product">{unavailable.includes(p) ? <strong>{t(...p.name)}</strong>
             : <Link to={`/fertilizers?product=${p.id}`}><strong>{t(...p.name)}</strong></Link>}
-            <br /><small>{p.shop} · {p.pack}</small></div>
+            <small>{p.shop} · {p.pack}</small></div>
           <button className="trade-button remove-item" disabled={busy} onClick={() => cart.change(p.id, 0)}
             aria-label={`${t('Remove','நீக்கு','తొలగించు','हटाएँ')} ${t(...p.name)}`}><Trash2 size={18} /></button>
           <div className="trade-row">
@@ -552,8 +557,11 @@ export function Cart({ cart }) {
         </article>)}
         </div>
         <section className="trade-panel trade-stack cart-summary" id="cart-summary" tabIndex={-1}>
-        <h2>{summary}</h2>
-        <strong>{t('Items','பொருட்கள்','వస్తువులు','वस्तुएँ')}: {cart.count} {area.district && `· ${placeName(area.district, t)}, ${placeName(area.state, t)}`}</strong>
+        <div className="trade-row summary-heading">
+          <h2>{summary}</h2>
+          <strong>{t('Items','பொருட்கள்','వస్తువులు','वस्तुएँ')}: {cart.count}</strong>
+        </div>
+        {area.district && <small>{placeName(area.district, t)}, {placeName(area.state, t)}</small>}
         <ul className="cart-breakdown">{items.map(p => <li key={p.id}>
           <span>{t(...p.name)} × {p.quantity}</span><b>{rupees(p.price * p.quantity, lang)}</b>
         </li>)}</ul>
@@ -595,16 +603,24 @@ export function Orders() {
   const orders = useResults(user ? '/orders' : null, `${user?.id}:${revision}`)
   const { state } = useLocation()
   return <div className="trade trade-stack shop">
-    <h1>{t('My orders','என் ஆர்டர்கள்','నా ఆర్డర్లు','मेरे ऑर्डर')}</h1>
+    <div className="trade-row">
+      <h1>{t('My orders','என் ஆர்டர்கள்','నా ఆర్డర్లు','मेरे ऑर्डर')}</h1>
+      <Link className="trade-button" to="/cart"><ShoppingCart size={18} aria-hidden="true" />{t('View cart','கூடை','కార్ట్','कार्ट')}</Link>
+    </div>
     {user && mode === 'firebase' && <BuyerOrders />}
     <h2>{t('Test orders','மாதிரி ஆர்டர்கள்','నమూనా ఆర్డర్లు','टेस्ट ऑर्डर')}</h2>
     <Demo />
     {!user ? <Login next="orders" /> : <Results result={orders}>{rows => rows.length ? rows.map(order =>
-      <article className="trade-panel trade-stack" key={order.id}>
+      <article className="trade-panel trade-stack test-order" key={order.id}>
         {!order.cancelledAt && state?.placed === order.id && <strong role="status">{t('Test order saved','மாதிரி ஆர்டர் சேமிக்கப்பட்டது','నమూనా ఆర్డర్ సేవ్ అయింది','टेस्ट ऑर्डर सहेजा गया')}</strong>}
-        <h2>#{order.id} · {new Date(order.createdAt).toLocaleDateString(`${lang}-IN`)} · {rupees(order.total, lang)}</h2>
-        {order.items.map(item => <p key={item.id}>{item.shop} · {t(...item.name)} · {item.pack} × {item.quantity}</p>)}
-        <p>{order.address} · {order.pin}</p>
+        <div className="trade-row order-heading">
+          <h3>#{order.id} · {new Date(order.createdAt).toLocaleDateString(`${lang}-IN`)}</h3>
+          <strong>{rupees(order.total, lang)}</strong>
+        </div>
+        <ul className="cart-breakdown">{order.items.map(item => <li key={item.id}>
+          <span>{item.shop} · {t(...item.name)} · {item.pack} × {item.quantity}</span>
+        </li>)}</ul>
+        <OrderAddress order={order} />
         {order.cancelledAt ? <strong role="status">
           {t('Test order cancelled','மாதிரி ஆர்டர் ரத்து செய்யப்பட்டது','నమూనా ఆర్డర్ రద్దైంది','टेस्ट ऑर्डर रद्द किया गया')} · {new Date(order.cancelledAt).toLocaleString(`${lang}-IN`)}
         </strong> : <>

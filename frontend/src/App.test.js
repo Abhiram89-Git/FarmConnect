@@ -857,6 +857,9 @@ test('dealer COD requires consent, opens buyer tracking and allows cancellation 
     fireEvent.click(screen.getByLabelText(/Share my phone/));
     fireEvent.click(screen.getByText(/Place COD order.*360/));
     expect(await screen.findByText('Order placed')).toBeInTheDocument();
+    expect(screen.getByText(/Test farm · 507001/)).not.toBeVisible();
+    fireEvent.click(screen.getByText('Delivery address'));
+    expect(screen.getByText(/Test farm · 507001/)).toBeVisible();
     expect(order).toMatchObject({ productId: 2, quantity: 2, consent: true, address: 'Test farm', pin: '507001' });
     expect(screen.queryByText('Confirm order')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Cancel order'));
@@ -1533,6 +1536,9 @@ test('shop suggestions lead to cart, test checkout and order history', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Place test order' }));
   expect(await screen.findByText('Test order saved')).toBeInTheDocument();
   expect(screen.getByText(/Neem oil · 500 ml × 2/)).toBeInTheDocument();
+  expect(screen.getByText(/Test farm · 636001/)).not.toBeVisible();
+  fireEvent.click(screen.getByText('Delivery address'));
+  expect(screen.getByText(/Test farm · 636001/)).toBeVisible();
   expect(screen.getByRole('link', { name: 'Cart (0)' })).toBeInTheDocument();
   fireEvent.click(screen.getByText('Cancel test order'));
   fireEvent.click(screen.getByText('Keep order'));

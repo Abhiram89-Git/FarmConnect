@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, useFarm } from '../../Farm'
-import { Call, Failure, Pagination, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
+import { Call, Failure, OrderAddress, Pagination, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
 
 export function BuyNow({ item, pin }) {
   const { t, lang } = useFarm()
@@ -144,9 +144,10 @@ function Delivery({ order, seller, active, refresh, placed }) {
     <h3>#{order.id} · {order.shop}</h3>
     <strong>{order.name} · {order.pack} × {order.quantity}</strong>
     <span>{t('Cash on delivery','பெறும்போது பணம்','డెలివరీపై నగదు','डिलीवरी पर नकद')} · {rupees(order.total, lang)}</span>
-    {order.address && <p>{order.address} · {order.pin}</p>}
+    {order.address && seller && <p>{order.address} · {order.pin}</p>}
     {order.phone && <Call name={t('Call buyer','வாங்குபவரை அழை','కొనుగోలుదారుకు కాల్','खरीदार को कॉल करें')} phone={order.phone} />}
     <Timeline order={order} placed={placed} />
+    {order.address && !seller && <OrderAddress order={order} />}
     {decision ? <div className="trade-row">
       <strong>{actions[decision]} #{order.id}?</strong>
       <button className="trade-button" disabled={busy} onClick={() => setDecision('')}>{t('Go back','திரும்பு','వెనక్కి','वापस')}</button>

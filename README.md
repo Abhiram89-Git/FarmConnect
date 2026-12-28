@@ -76,6 +76,8 @@ can sign in to test accounts. Local mode refuses production startup.
    only. The cart stays in the current browser tab; order history is stored
    per account in the selected database (`demo_orders`). No payment, delivery or real sale
    occurs. Open My orders from the cart or profile to cancel a test order.
+   On My orders, expand **Delivery address** to see the address and PIN for
+   an individual test or dealer order.
    Confirmed cancellations remain in history with their cancellation time;
    no refund is needed because no payment was collected. Find local weather on Home.
    The location selector defaults to the signed-in profile. A manual selection

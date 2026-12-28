@@ -306,9 +306,10 @@ export default function Account() {
       setUser(null);
     })} />;
   return (
-    <section className="account-panel">
-      <p className="eyebrow">FARMCONNECT / +91</p>
-      <h1>{t('Sign in or register', 'உள்நுழையவும் அல்லது பதிவு செய்யவும்', 'లాగిన్ లేదా నమోదు', 'लॉग इन या पंजीकरण करें')}</h1>
+    <section className="account-panel sign-in-panel">
+      <h1><UserRound aria-hidden="true" />{sent
+        ? t('Verify your number','எண்ணைச் சரிபார்க்கவும்','మీ నంబర్‌ను ధృవీకరించండి','नंबर सत्यापित करें')
+        : t('Sign in or register', 'உள்நுழையவும் அல்லது பதிவு செய்யவும்', 'లాగిన్ లేదా నమోదు', 'लॉग इन या पंजीकरण करें')}</h1>
       {!next && !sent && !params.has('sell') && <label className="account-goal">
         {t('What would you like to do?','நீங்கள் என்ன செய்ய விரும்புகிறீர்கள்?','మీరు ఏమి చేయాలనుకుంటున్నారు?','आप क्या करना चाहते हैं?')}
         <select disabled={busy} value={choice} onChange={event => setChoice(event.target.value)}>
@@ -332,6 +333,7 @@ export default function Account() {
               {t('Continue with Google', 'Google மூலம் தொடரவும்', 'Googleతో కొనసాగండి', 'Google से जारी रखें')}
             </button>
             <small>{t('Google and phone sign-ins use separate profiles.', 'Google மற்றும் கைபேசி உள்நுழைவுகளுக்குத் தனித்தனி சுயவிவரங்கள் உள்ளன.', 'Google, ఫోన్ లాగిన్‌లకు వేర్వేరు ప్రొఫైళ్లు ఉంటాయి.', 'Google और फ़ोन से लॉग इन करने पर अलग-अलग प्रोफ़ाइल मिलती हैं।')}</small>
+            <div className="sign-in-divider">{t('or','அல்லது','లేదా','या')}</div>
           </>}
           <label>{t('Mobile number (+91)', 'கைபேசி எண் (+91)', 'మొబైల్ నంబర్ (+91)', 'मोबाइल नंबर (+91)')}
             <input type="tel" pattern="[6-9][0-9]{9}" maxLength={10} autoComplete="tel-national" value={phone} readOnly={sent || busy} required onChange={event => setPhone(event.target.value)} />
@@ -339,9 +341,10 @@ export default function Account() {
           {mode === 'firebase' && <small>{t('Google processes your number for verification and abuse prevention. SMS rates may apply.', 'சரிபார்ப்புக்காக Google உங்கள் எண்ணைப் பயன்படுத்தும். SMS கட்டணம் பொருந்தலாம்.', 'ధృవీకరణకు Google మీ నంబర్‌ను వాడుతుంది. SMS ఛార్జీలు వర్తించవచ్చు.', 'Google सत्यापन के लिए आपके नंबर का उपयोग करता है। SMS शुल्क लग सकता है।')}</small>}
           <div ref={container} />
           {sent && <label>{t('Six-digit code', 'ஆறு இலக்கக் குறியீடு', 'ఆరు అంకెల కోడ్', 'छह अंकों का कोड')}
-            <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value)} />
+            <input autoFocus required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value)} />
           </label>}
-          <button disabled={busy}>{sent ? t('Verify code','சரிபார்','ధృవీకరించండి','सत्यापित करें') : t('Send code','குறியீடு அனுப்பு','కోడ్ పంపండి','कोड भेजें')}</button>
+          <button disabled={busy}>{sent ? <Check size={18} aria-hidden="true" /> : <Phone size={18} aria-hidden="true" />}
+            {sent ? t('Verify code','சரிபார்','ధృవీకరించండి','सत्यापित करें') : t('Send code','குறியீடு அனுப்பு','కోడ్ పంపండి','कोड भेजें')}</button>
           {sent && <button type="button" className="secondary" disabled={busy} onClick={() => {
             setCode(''); setSent(false); setError('');
           }}>{t('Start again','மீண்டும் தொடங்கு','మళ్లీ ప్రయత్నించండి','फिर से शुरू करें')}</button>}

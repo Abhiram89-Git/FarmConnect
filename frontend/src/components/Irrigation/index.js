@@ -24,18 +24,16 @@ class FarmSocialFeed extends Component {
       {
         id: 1,
         author: 'Rajesh Kumar',
-        avatar: '👨‍🌾',
         location: 'Punjab',
-        hoursAgo: 2,
         category: 'Crop Tips',
         image: '🌾',
         sample: ['Just harvested organic wheat using sustainable farming methods. The yield increased by 35% this season!',
           'நிலையான விவசாய முறைகளில் பயிரிட்ட இயற்கைக் கோதுமையை அறுவடை செய்தேன். இந்தப் பருவத்தில் மகசூல் 35% அதிகரித்தது!',
           'సుస్థిర వ్యవసాయ పద్ధతుల్లో పండించిన సేంద్రియ గోధుమ పంటను కోశాను. ఈ సీజన్‌లో దిగుబడి 35% పెరిగింది!',
           'टिकाऊ खेती के तरीकों से उगाए जैविक गेहूँ की कटाई की। इस मौसम में उपज 35% बढ़ी!'],
-        likes: 324,
-        comments: 45,
-        reposts: 12,
+        likes: 0,
+        comments: 0,
+        reposts: 0,
         liked: false,
         saved: false,
         showComments: false,
@@ -44,18 +42,16 @@ class FarmSocialFeed extends Component {
       {
         id: 2,
         author: 'Priya Singh',
-        avatar: '👩‍🌾',
         location: 'Tamil Nadu',
-        hoursAgo: 4,
         category: 'Irrigation',
         image: '💧',
         sample: ['Switched to drip irrigation for my vegetable garden. Water usage reduced by 60% and plants are thriving!',
           'என் காய்கறித் தோட்டத்தில் சொட்டு நீர்ப்பாசனத்திற்கு மாறினேன். நீர் பயன்பாடு 60% குறைந்து செடிகள் செழித்து வளர்கின்றன!',
           'నా కూరగాయల తోటలో బిందు సేద్యానికి మారాను. నీటి వాడకం 60% తగ్గింది, మొక్కలు బాగా పెరుగుతున్నాయి!',
           'सब्ज़ियों की क्यारी में ड्रिप सिंचाई अपनाई। पानी का इस्तेमाल 60% कम हुआ और पौधे खूब बढ़ रहे हैं!'],
-        likes: 456,
-        comments: 78,
-        reposts: 34,
+        likes: 0,
+        comments: 0,
+        reposts: 0,
         liked: false,
         saved: false,
         showComments: false,
@@ -64,18 +60,16 @@ class FarmSocialFeed extends Component {
       {
         id: 3,
         author: 'Amit Patel',
-        avatar: '👨‍🌾',
         location: 'Gujarat',
-        hoursAgo: 6,
         category: 'Equipment',
         image: '🚜',
         sample: ['New rotavator makes soil preparation so much easier. Highly recommend for medium-sized farms!',
           'புதிய ரோட்டவேட்டர் மூலம் நிலம் தயாரிப்பது எளிதாகிவிட்டது. நடுத்தரப் பண்ணைகளுக்குப் பரிந்துரைக்கிறேன்!',
           'కొత్త రోటావేటర్‌తో నేలను సిద్ధం చేయడం చాలా సులభమైంది. మధ్యస్థ పొలాలకు ఇది బాగా ఉపయోగపడుతుంది!',
           'नए रोटावेटर से मिट्टी तैयार करना बहुत आसान हो गया। मध्यम आकार के खेतों के लिए इसकी सलाह दूँगा!'],
-        likes: 278,
-        comments: 32,
-        reposts: 8,
+        likes: 0,
+        comments: 0,
+        reposts: 0,
         liked: false,
         saved: false,
         showComments: false,
@@ -92,11 +86,11 @@ class FarmSocialFeed extends Component {
   }
 
   onFilterChange = (category) => {
-    this.setState({ selectedCategory: category, searchInput: '' })
+    this.setState({ selectedCategory: category })
   }
 
   onClearFilters = () => {
-    this.setState({ selectedCategory: 'All', searchInput: '', showNewPost: false })
+    this.setState({ selectedCategory: 'All', searchInput: '' })
   }
 
   handleImageUpload = (event) => {
@@ -126,9 +120,8 @@ class FarmSocialFeed extends Component {
       this.setState(prevState => {
         const newPost = {
           id: prevState.posts.length + 1,
-          avatar: '👤',
           category: newPostCategory,
-          image: imagePreview || '📸',
+          image: imagePreview,
           content: newPostContent,
           likes: 0,
           comments: 0,
@@ -141,6 +134,8 @@ class FarmSocialFeed extends Component {
         }
         return {
           posts: [newPost, ...prevState.posts],
+          selectedCategory: 'All',
+          searchInput: '',
           newPostContent: '',
           showNewPost: false,
           newPostCategory: 'General',
@@ -222,16 +217,13 @@ class FarmSocialFeed extends Component {
 
   getFilteredPosts = () => {
     const { posts, searchInput, selectedCategory } = this.state
-    const { t, lang } = this.context
-    const time = new Intl.RelativeTimeFormat(`${lang}-IN`)
+    const { t } = this.context
     const query = searchInput.trim().toLowerCase()
     return posts.map(post => post.sample ? {
-      ...post, content: t(...post.sample), location: placeName(post.location, t),
-      timestamp: time.format(-post.hoursAgo, 'hour')
+      ...post, content: t(...post.sample), location: placeName(post.location, t)
     } : {
       ...post, author: t('You','நீங்கள்','మీరు','आप'),
-      location: t('Your Farm','உங்கள் பண்ணை','మీ పొలం','आपका खेत'),
-      timestamp: t('now','இப்போது','ఇప్పుడు','अभी')
+      location: t('Your Farm','உங்கள் பண்ணை','మీ పొలం','आपका खेत')
     }).filter(post => {
       const matchesSearch = [post.author, post.content, ...(post.sample || [])].some(text => text.toLowerCase().includes(query))
       const matchesCategory = selectedCategory === 'All' || post.category === selectedCategory
@@ -242,16 +234,16 @@ class FarmSocialFeed extends Component {
   renderPost = (post) => {
     const { t } = this.context
     return (
-      <div key={post.id} className='social-post-card'>
+      <article key={post.id} className='social-post-card'>
         {/* POST HEADER */}
         <div className='post-header'>
           <div className='post-author-info'>
-            <span className='post-avatar'>{post.avatar}</span>
+            <span className='post-avatar' aria-hidden="true">{post.sample ? post.image : '👤'}</span>
             <div className='post-author-details'>
               <h3 className='post-author-name'>{post.author}</h3>
               <div className='post-meta'>
-                <span className='post-location'>📍 {post.location}</span>
-                <span className='post-time'>⏱️ {post.timestamp}</span>
+                <span className='post-location'>{post.location}</span>
+                {post.sample && <span className='post-time'>{t('Sample','மாதிரி','నమూనా','नमूना')}</span>}
                 <span className='post-category'>{topicLabels(t)[post.category]}</span>
               </div>
             </div>
@@ -259,48 +251,40 @@ class FarmSocialFeed extends Component {
         </div>
 
         {/* POST IMAGE */}
-        <div className='post-image-container'>
-          {post.isImagePost ? (
+        {post.isImagePost && <div className='post-image-container'>
             <img src={post.image} alt={t('Post photo','பதிவின் படம்','పోస్ట్ చిత్రం','पोस्ट की तस्वीर')} className='post-uploaded-image' />
-          ) : (
-            post.image
-          )}
-        </div>
+        </div>}
 
         {/* POST CONTENT */}
         <div className='post-content'>
           <p>{post.content}</p>
         </div>
 
-        {/* ENGAGEMENT STATS */}
-        <div className='post-stats'>
-          <span>❤️ {post.likes} {t('likes','விருப்பங்கள்','ఇష్టాలు','पसंद')}</span>
-          <span>💬 {post.comments} {t('comments','கருத்துகள்','వ్యాఖ్యలు','टिप्पणियाँ')}</span>
-          <span>🔄 {post.reposts} {t('reposts','மறுபதிவுகள்','రీపోస్టులు','रीपोस्ट')}</span>
-        </div>
-
         {/* ACTIONS */}
         <div className='post-actions'>
           <button 
             className={`action-btn ${post.liked ? 'liked' : ''}`}
+            aria-pressed={post.liked}
             onClick={() => this.toggleLike(post.id)}
           >
-            <FaHeart /> <span>{t('Like','விருப்பம்','ఇష్టం','पसंद')}</span>
+            <FaHeart /> <span>{t('Like','விருப்பம்','ఇష్టం','पसंद')}{post.likes > 0 && ` (${post.likes})`}</span>
           </button>
           <button 
             className={`action-btn ${post.showComments ? 'active' : ''}`}
+            aria-expanded={post.showComments}
             onClick={() => this.toggleComments(post.id)}
           >
-            <FaComment /> <span>{t('Comment','கருத்து','వ్యాఖ్య','टिप्पणी')}</span>
+            <FaComment /> <span>{t('Comment','கருத்து','వ్యాఖ్య','टिप्पणी')}{post.comments > 0 && ` (${post.comments})`}</span>
           </button>
           <button 
             className='action-btn'
             onClick={() => this.toggleRepost(post.id)}
           >
-            <FaShare /> <span>{t('Repost','மறுபதிவு','రీపోస్ట్','रीपोस्ट')}</span>
+            <FaShare /> <span>{t('Repost','மறுபதிவு','రీపోస్ట్','रीपोस्ट')}{post.reposts > 0 && ` (${post.reposts})`}</span>
           </button>
           <button 
             className={`action-btn ${post.saved ? 'saved' : ''}`}
+            aria-pressed={post.saved}
             onClick={() => this.toggleSave(post.id)}
           >
             <FaBookmark /> <span>{t('Save','சேமி','దాచు','सहेजें')}</span>
@@ -337,7 +321,7 @@ class FarmSocialFeed extends Component {
             </div>
           </div>
         )}
-      </div>
+      </article>
     )
   }
 
@@ -361,12 +345,13 @@ class FarmSocialFeed extends Component {
           
           {/* SIDEBAR - FILTERS */}
           <aside className='social-sidebar'>
-            <div className='filter-card'>
-              <h3 className='filter-title'><FaFilter /> {t('Filter posts','பதிவுகளை வடிகட்டு','పోస్టులు ఎంచుకోండి','पोस्ट छाँटें')}</h3>
+            <details className='filter-card'>
+              <summary><FaFilter /> {t('Filter posts','பதிவுகளை வடிகட்டு','పోస్టులు ఎంచుకోండి','पोस्ट छाँटें')} · {labels[selectedCategory]}</summary>
               <div className='filter-buttons'>
                 {categories.map(cat => (
                   <button
                     key={cat}
+                    aria-pressed={selectedCategory === cat}
                     className={`filter-btn ${selectedCategory === cat ? 'active' : ''}`}
                     onClick={() => this.onFilterChange(cat)}
                   >
@@ -374,10 +359,10 @@ class FarmSocialFeed extends Component {
                   </button>
                 ))}
               </div>
-              <button className='clear-filters-btn' onClick={this.onClearFilters}>
+            </details>
+            {(searchInput || selectedCategory !== 'All') && <button className='clear-filters-btn' onClick={this.onClearFilters}>
                 <FaRedo /> {t('Clear filters','வடிகட்டிகளை நீக்கு','ఫిల్టర్లు తొలగించండి','फ़िल्टर हटाएँ')}
-              </button>
-            </div>
+            </button>}
           </aside>
 
           {/* FEED CENTER */}

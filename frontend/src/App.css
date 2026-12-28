@@ -310,6 +310,43 @@ a.notification-row:hover strong { text-decoration: underline; }
 }
 .profile-progress progress { width: 100%; accent-color: var(--green); }
 .account-panel .browse-guest { display: inline-block; color: var(--green); padding: 14px 0; }
+.account-panel.sign-in-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-block: clamp(12px, 3vw, 32px);
+  padding: clamp(16px, 3vw, 28px);
+}
+.sign-in-panel :is(h1, p) { margin: 0; }
+.sign-in-panel :is(h1, button, .sign-in-divider) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sign-in-panel h1 { font-size: clamp(1.3rem, 3vw, 1.75rem); }
+.sign-in-panel h1 svg {
+  flex: none;
+  background: var(--surface-soft);
+  color: var(--green);
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  border-radius: 50%;
+}
+.sign-in-panel button { justify-content: center; min-height: 46px; }
+.sign-in-panel :is(small, .sign-in-divider) { color: var(--muted); line-height: 1.5; }
+.sign-in-divider::before, .sign-in-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.sign-in-panel input[autocomplete="one-time-code"] {
+  font-size: 1.35rem;
+  letter-spacing: .3em;
+  text-align: center;
+}
+.sign-in-panel .browse-guest { text-align: center; border-top: 1px solid var(--line); padding-bottom: 0; }
 
 .account-panel.profile-settings {
   max-width: 900px;
@@ -1260,19 +1297,41 @@ body.dark-mode .trade-error { color: #ffddc9; background: #432b21; }
   flex: 1;
 }
 
+.farm-social-container .search-bar { align-items: center; }
+.social-post-card .post-time { color: var(--green); font-weight: 650; }
+.social-post-card .post-time::before { content: "·"; margin-inline-end: 6px; }
+
 .farm-app .social-main-container {
   grid-template-columns: 230px minmax(0, 1fr);
-  gap: 24px;
+  gap: 14px;
   max-width: 1050px;
   padding: 0;
 }
 
 .farm-app .social-sidebar {
   top: 112px;
+  display: grid;
+  gap: 8px;
 }
 
 .farm-app .social-feed {
   min-width: 0;
+  gap: 12px;
+  padding-bottom: 0;
+}
+.farm-app .social-sidebar .filter-card { padding: 4px 12px; }
+.social-sidebar summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 650;
+  min-height: 44px;
+  padding-block: 11px;
+}
+.social-sidebar summary svg { margin-inline: 4px; }
+.farm-app .social-feed .posts-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
+  align-items: start;
 }
 
 .farm-app .site-main :is(.filter-card, .create-post-prompt, .create-post-form) {
@@ -1290,6 +1349,19 @@ body.dark-mode .trade-error { color: #ffddc9; background: #432b21; }
 
 .farm-app .site-main .social-post-card {
   padding: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.social-post-card :is(h3, p) { margin: 0; }
+.farm-app .social-post-card .post-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--surface-soft);
+  border-radius: 14px;
+  font-size: 24px;
+  flex: none;
 }
 
 .farm-app .site-main .post-content p {
@@ -1298,10 +1370,24 @@ body.dark-mode .trade-error { color: #ffddc9; background: #432b21; }
   line-height: 1.8;
 }
 
-.farm-app .site-main :is(.post-header, .post-content, .post-stats, .post-actions) {
-  padding: 18px 22px;
+.farm-app .site-main :is(.post-header, .post-content) {
+  padding: 12px 16px;
   border-color: var(--line);
 }
+.farm-app .site-main .social-feed .post-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  border-top: 1px solid var(--line);
+  padding: 6px;
+  gap: 4px;
+}
+.social-feed .post-actions .action-btn span { display: inline; }
+.farm-app .site-main .action-btn:is([aria-pressed="true"], [aria-expanded="true"]) {
+  color: var(--green);
+  background: var(--surface-soft);
+}
+.social-feed .comments-input-area { flex-wrap: wrap; }
+.social-feed .comment-input { min-width: 0; flex: 1 1 140px; }
 
 .farm-app .site-main :is(.post-image-container, .comments-section) {
   background: var(--surface-soft);
@@ -1309,6 +1395,7 @@ body.dark-mode .trade-error { color: #ffddc9; background: #432b21; }
 
 .farm-app .site-main .action-btn {
   min-width: 0;
+  min-height: 44px;
   background: transparent;
   color: var(--muted);
   font-size: 13px;

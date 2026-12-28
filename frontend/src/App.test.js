@@ -638,8 +638,11 @@ describe('Firebase phone sign-in', () => {
     fireEvent.click(screen.getByText('Send code'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Request failed');
     fireEvent.click(screen.getByText('Send code'));
-    expect(await screen.findByLabelText('Six-digit code')).toBeEnabled();
+    expect(await screen.findByLabelText('Six-digit code')).toHaveFocus();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Start again'));
+    expect(screen.getByLabelText(/Mobile number/)).not.toHaveAttribute('readonly');
+    expect(screen.getByText('Sign in or register')).toBeVisible();
   });
 
   test('an incorrect code can be corrected before exchanging the Firebase token', async () => {
@@ -1311,14 +1314,28 @@ test('community search and reactions persist when changing language', async () =
   render(<App />);
   await screen.findByRole('link', { name: 'Sign in' });
   const language = screen.getByLabelText('Language');
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ड्रिप' } });
+  fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'ड्रिप' } });
   fireEvent.change(language, { target: { value: 'hi' } });
   expect(screen.getByText(/ड्रिप सिंचाई/)).toBeVisible();
   expect(screen.queryByText('Rajesh Kumar')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /पसंद/ }));
   fireEvent.change(language, { target: { value: 'te' } });
   expect(screen.getByText(/బిందు సేద్యానికి/)).toBeVisible();
-  expect(screen.getByText(/457 ఇష్టాలు/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'ఇష్టం (1)', pressed: true })).toBeVisible();
+});
+
+test('community combines topic and search and reveals a new post outside the filter', async () => {
+  window.history.replaceState({}, '', '/irrigation');
+  render(<App />);
+  fireEvent.click(await screen.findByText(/Filter posts/));
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'wheat' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Irrigation' }));
+  expect(screen.getByText('No posts found')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /Share your farming experience/ }));
+  fireEvent.change(screen.getByLabelText('Share your farming experience'), { target: { value: 'My seed tray' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+  expect(screen.getByText('My seed tray')).toBeVisible();
+  expect(screen.getByRole('searchbox')).toHaveValue('');
 });
 
 test('Hindi built-in chat recognizes local and English scheme names', async () => {

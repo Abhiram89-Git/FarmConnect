@@ -1100,7 +1100,8 @@ This setup is not a production certification.
 Set forwarded client addresses correctly. Use persistent storage and tested
 database backups, monitoring, privacy and retention policies, moderation,
 provider quotas, abuse controls and load testing. The Community page is a
-sample feed, not a persistent social network.
+sample feed, not a persistent social network. Search and topic filters work
+together. New posts and reactions stay on the current page only.
 
 ### Production monitoring
 

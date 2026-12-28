@@ -1,4 +1,4 @@
-const { text, fail, requirePhone, requireSignedIn } = require('./account');
+const { text, fail, requireAdmin, requirePhone, requireSignedIn } = require('./account');
 const { photoUpload, sendPhoto } = require('./photos');
 const { crops } = require('./crops');
 const { districtName } = require('./telangana');
@@ -9,6 +9,7 @@ const visibleListings = `FROM listings l JOIN users u ON u.id=l."ownerId"
   WHERE u."suspendedAt" IS NULL AND l.active=1 AND (l.kind='crop' OR l.unit IN ('acre','hour'))`;
 const listingQuery = `SELECT l.id, l.kind, l.title, l.description, l.state, l.district,
   l.quantity, l.price, l.unit, l.machine, l.crop, CASE WHEN l.photo IS NOT NULL THEN 1 ELSE 0 END AS "hasPhoto", l."ownerId", u.name "ownerName",
+  CASE WHEN u.phone IS NOT NULL THEN 1 ELSE 0 END AS "phoneAccount",
   CASE WHEN u."profilePhoto" IS NOT NULL THEN 1 ELSE 0 END AS "hasOwnerPhoto" ${visibleListings}`;
 
 function today() {
@@ -57,6 +58,26 @@ module.exports = function registerMarket(app, db, requireUser) {
   const conflict = `SELECT 1 FROM bookings WHERE "listingId"=? AND status='approved'
     AND "startDate"<=? AND "endDate">=?`;
   const position = db.postgres ? 'strpos' : 'instr';
+  app.get('/api/admin/growth', requireUser, requireAdmin, async (req, res) => {
+    const end = Date.parse(`${today()}T00:00:00+05:30`);
+    const week = 7 * 86400000;
+    const activity = await db.prepare(`SELECT
+      COUNT(*) FILTER (WHERE l.kind='crop') AS crops,
+      COUNT(DISTINCT l."ownerId") FILTER (WHERE l.kind='crop') AS growers,
+      COUNT(*) FILTER (WHERE l.kind='equipment') AS services,
+      COUNT(*) FILTER (WHERE l.kind='equipment' AND l.id IN
+        (SELECT "listingId" FROM bookings WHERE status IN ('pending','approved'))) AS requested,
+      (SELECT COUNT(*) FROM product_reviews WHERE status='approved') AS reviews
+      ${visibleListings}`).get();
+    const orders = await db.prepare(`SELECT
+      COUNT(*) FILTER (WHERE "placedAt">=?) AS recent,
+      COUNT(*) FILTER (WHERE "placedAt"<?) AS previous,
+      COUNT(DISTINCT "buyerId") FILTER (WHERE "placedAt">=?) AS buyers,
+      COUNT(DISTINCT "productId") FILTER (WHERE "placedAt">=?) AS products
+      FROM dealer_orders WHERE "placedAt">=? AND "placedAt"<? AND status<>'cancelled'`)
+      .get(end - week, end - week, end - week, end - week, end - 2 * week, end);
+    res.set('Cache-Control', 'private, no-store').json({ activity, orders });
+  });
   app.get('/api/suggestions', async (req, res) => {
     const query = text(req.query.q, 'search', 150);
     const state = text(req.query.state, 'state', 80, true);

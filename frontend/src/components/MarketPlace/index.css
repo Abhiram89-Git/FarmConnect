@@ -98,6 +98,21 @@
   box-shadow: var(--shadow);
 }
 
+.account-signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 6px;
+  font-size: .78rem;
+  font-weight: 500;
+  color: var(--muted);
+  vertical-align: middle;
+}
+.growth-report { border-top: 1px solid var(--line); }
+.growth-report summary { cursor: pointer; color: var(--green); font-weight: 650; padding: 14px 0; }
+.growth-report b { font-size: 1.6rem; color: var(--green); }
+.growth-report small { color: var(--muted); }
+
 .analytics-totals {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));

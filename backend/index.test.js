@@ -418,6 +418,8 @@ test('admin analytics groups by IST placement day and values only delivered deal
   const { buyer, owner, guest, admin, order, db } = await checkoutShop(t);
   await guest('/admin/analytics', 'GET', undefined, 401);
   await buyer('/admin/analytics', 'GET', undefined, 403);
+  await guest('/admin/growth', 'GET', undefined, 401);
+  await buyer('/admin/growth', 'GET', undefined, 403);
   await admin('/admin/analytics?days=365', 'GET', undefined, 400);
   const { id } = await buyer('/dealer-orders', 'POST', order, 201);
   const current = await admin('/admin/analytics');
@@ -427,11 +429,24 @@ test('admin analytics groups by IST placement day and values only delivered deal
     await owner(`/dealer-orders/${id}`, 'PATCH', { status });
   }
   const firstDay = current.daily[0].date;
+  const reviewPath = `/dealer-products/${order.productId}/reviews?pin=507001`;
+  await buyer(reviewPath, 'PUT', { rating: 5, comment: 'Good packaging' });
+  const [entry] = await admin('/dealer/moderation');
+  await admin(`/dealer/moderation/${entry.id}`, 'PATCH', { status: 'approved', revision: entry.revision });
+  assert.equal((await guest(reviewPath)).reviews[0].deliveryMatched, 1);
+  db.prepare('UPDATE product_reviews SET updatedAt=1 WHERE id=?').run(entry.id);
+  assert.equal((await guest(reviewPath)).reviews[0].deliveryMatched, 0);
+  assert.equal((await admin('/admin/growth')).orders.recent, 0);
   const midnight = Date.parse(`${firstDay}T00:00:00+05:30`);
   const move = db.prepare('UPDATE dealer_orders SET placedAt=? WHERE id=?');
   move.run(midnight, id);
+  assert.deepEqual((await admin('/admin/growth')).orders, { recent: 1, previous: 0, buyers: 1, products: 1 });
   const week = await admin('/admin/analytics?days=7');
   assert.deepEqual(week.daily[0], { date: firstDay, orders: 1, demos: 0, delivered: 1, cancelled: 0, deliveredValue: 540 });
+  move.run(midnight - 1, id);
+  assert.equal((await admin('/admin/growth')).orders.recent, 1);
+  move.run(midnight - 86400001, id);
+  assert.deepEqual((await admin('/admin/growth')).orders, { recent: 0, previous: 1, buyers: 0, products: 0 });
   move.run(midnight - 1, id);
   assert.ok((await admin('/admin/analytics')).daily.every(day => day.orders === 0));
   const month = await admin('/admin/analytics?days=30');
@@ -539,7 +554,10 @@ test('PostgreSQL serves authenticated app workflows without opening SQLite or a 
   await buyer('/bookings', 'POST', { listingId: listing.id, startDate: '2099-01-01', hours: 1.5, location: 'Test' }, 201);
   const [booking] = await owner('/bookings');
   const suspendPath = `/admin/users/${listing.ownerId}/suspension`;
+  assert.deepEqual((await admin('/admin/growth')).activity, { services: 1, requested: 1, growers: 0, crops: 0, reviews: 1 });
+  assert.equal((await guest(reviewPath)).reviews[0].deliveryMatched, 0);
   await admin(suspendPath, 'PATCH', { suspend: true, suspendedAt: null, confirmed: true });
+  assert.equal((await admin('/admin/growth')).activity.services, 0);
   assert.deepEqual(await guest('/suggestions?q=TRACTOR'), []);
   assert.deepEqual(await guest('/listings?kind=equipment'), []);
   await guest(`/listings/${listing.id}/owner-photo`, 'GET', undefined, 404);
@@ -733,6 +751,7 @@ test('only the current approved review counts; pending edits and identities stay
   assert.equal((await owner('/dealer')).stock[0].rating, 4);
   const [published] = (await guest(path)).reviews;
   assert.equal(published.comment, 'Updated');
+  assert.equal(published.deliveryMatched, 0);
   assert.equal(published.userId, undefined);
   await owner(`/dealer/stock/${id}`, 'PATCH', { name: 'Different product' }, 409);
   await buyer(path, 'PUT', review);

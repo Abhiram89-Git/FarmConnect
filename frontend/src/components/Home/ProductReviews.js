@@ -41,6 +41,7 @@ function ReviewForm({ path, mine, refresh }) {
 export function ProductReviews({ item, pin }) {
   const { user, lang, t } = useFarm()
   const [open, setOpen] = useState(false)
+  const [sort, setSort] = useState('recent')
   const [revision, setRevision] = useState(0)
   const path = `/dealer-products/${item.id}/reviews?pin=${pin}`
   const result = useResults(revision ? path : null, revision)
@@ -55,12 +56,30 @@ export function ProductReviews({ item, pin }) {
       {count > 0 && `★ ${rating}/5 · `}{t('Reviews','மதிப்புரைகள்','సమీక్షలు','समीक्षाएँ')} ({count ?? 0})
     </button>
     {open && <Results result={result}>{({ reviews, mine, canReview, reviewEnabled }) => <>
-      <strong>{t('Unverified purchases','கொள்முதல் சரிபார்க்கப்படவில்லை','కొనుగోళ్లు నిర్ధారించలేదు','खरीद सत्यापित नहीं है')}</strong>
-      {reviews.map(row => <div key={`${row.updatedAt}-${row.comment}`} className="dealer-review">
+      {!reviews.length && <small>{t('No published reviews yet. Check the label and confirm details with the dealer.',
+        'இன்னும் மதிப்புரைகள் இல்லை. லேபிளையும் விற்பனையாளரின் தகவலையும் சரிபார்க்கவும்.',
+        'ఇంకా సమీక్షలు లేవు. లేబుల్ చూసి డీలర్‌తో వివరాలు నిర్ధారించండి.',
+        'अभी कोई प्रकाशित समीक्षा नहीं है। लेबल देखें और विक्रेता से जानकारी लें।')}</small>}
+      {reviews.length > 1 && <label>{t('Sort reviews','மதிப்புரைகளை வரிசைப்படுத்து','సమీక్షల క్రమం','समीक्षा क्रम')}
+        <select value={sort} onChange={event => setSort(event.target.value)}>
+          <option value="recent">{t('Newest first','புதியவை முதலில்','కొత్తవి ముందు','नवीनतम पहले')}</option>
+          <option value="high">{t('Highest rating','அதிக மதிப்பீடு','ఎక్కువ రేటింగ్','सबसे अधिक रेटिंग')}</option>
+          <option value="low">{t('Lowest rating','குறைந்த மதிப்பீடு','తక్కువ రేటింగ్','सबसे कम रेटिंग')}</option>
+        </select>
+      </label>}
+      {reviews.some(row => row.deliveryMatched) && <small>{t('Delivery marked by dealer, not independently verified.',
+        'விநியோகத்தை விற்பனையாளர் பதிவு செய்தார். தனியாகச் சரிபார்க்கப்படவில்லை.',
+        'డెలివరీని డీలర్ నమోదు చేశారు. స్వతంత్ర నిర్ధారణ లేదు.',
+        'डिलीवरी विक्रेता ने दर्ज की है। स्वतंत्र पुष्टि नहीं हुई है।')}</small>}
+      {(sort === 'recent' ? reviews : [...reviews].sort((a, b) => sort === 'low' ? a.rating - b.rating : b.rating - a.rating))
+        .map(row => <div key={`${row.updatedAt}-${row.comment}`} className="dealer-review">
         <small>★ {row.rating}/5 · {new Date(row.updatedAt).toLocaleDateString(`${lang}-IN`)}</small>
+        <small className={row.deliveryMatched ? 'dealer-reviewed' : 'trade-muted'}>{row.deliveryMatched
+          ? t('Delivered order matched','விநியோகப் பதிவு உள்ளது','డెలివరీ రికార్డు ఉంది','डिलीवरी का रिकॉर्ड मिला')
+          : t('Purchase unverified','கொள்முதல் சரிபார்க்கப்படவில்லை','కొనుగోలు నిర్ధారించలేదు','खरीद सत्यापित नहीं है')}</small>
         <p>{row.comment}</p>
       </div>)}
-      {!user && <Link to="/account?next=fertilizers">{t('Sign in to review','மதிப்பிட உள்நுழைக','సమీక్షకు లాగిన్ అవ్వండి','समीक्षा के लिए लॉग इन करें')}</Link>}
+      {!user && <Link to={`/account?next=fertilizers&stock=${item.id}`}>{t('Sign in to review','மதிப்பிட உள்நுழைக','సమీక్షకు లాగిన్ అవ్వండి','समीक्षा के लिए लॉग इन करें')}</Link>}
       {canReview && !reviewEnabled && <small>{t('Approvals are paused. Reviews will stay pending.', 'அனுமதி நிறுத்தப்பட்டுள்ளது.', 'ఆమోదాలు నిలిపివేశారు.', 'स्वीकृति बंद है। समीक्षाएँ लंबित रहेंगी।')}</small>}
       {canReview && <ReviewForm path={path} mine={mine} refresh={() => setRevision(n => n + 1)} />}
     </>}</Results>}

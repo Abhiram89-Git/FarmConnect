@@ -164,6 +164,11 @@ can sign in to test accounts. Local mode refuses production startup.
 
 ## Smart farm planner
 
+The crop guide keeps soil and season information visible. Expand **Varieties,
+tips & more** for additional context. Crop and supply examples are not
+customer-reviewed products; only the moderated dealer catalogue shows
+customer ratings.
+
 Open **Home → Smart farm planner** (`/planner`) without signing in. Soil type
 and Kharif/Rabi filters compare the eight existing crop guide examples.
 Named state examples (including Telangana [rice](https://invest.telangana.gov.in/sectors/food-processing/)
@@ -477,6 +482,14 @@ status and search within that list by shop, owner, licence number or delivery
 PIN. Rejected and revoked applications share one read-only status. Reapplying
 replaces the previous application; this is not a historical audit log.
 Dealer approval and product review moderation still require manual decisions.
+
+In **Order analytics**, expand **Growth & marketplace activity** to compare
+non-cancelled dealer orders placed in the last seven complete IST days with
+the preceding seven. Buyers and products are distinct IDs in the recent
+period. The separate snapshot counts visible sellers, crop listings,
+equipment listings with at least one pending or approved request (any service
+date), and approved product reviews. It does not count views, shares, crop
+sales or visits. No tracking, additional tables or migration are required.
 Google admin access does not bypass phone-only actions. Clear the UID and
 restart to revoke Google admin access, including for existing sessions.
 
@@ -616,8 +629,11 @@ item's name and pack are locked to prevent transferring reviews to a
 different product; price and quantity remain editable.
 
 Signed-in farmers can leave one 1–5 rating and comment per available
-dealer product, but cannot review their own listings. Purchases are not
-verified. New and edited reviews are private until the configured admin
+dealer product, but cannot review their own listings. A delivery match means
+the same account had an order for that product marked delivered by the dealer
+by the last review edit. This is not independent proof of purchase or payment.
+Other reviews are marked unverified. Phone sign-in on a listing profile does
+not verify identity or ownership. New and edited reviews are private until the configured admin
 publishes them in the dealer dashboard. With no admin, they stay pending.
 Only approved reviews contribute to ratings on product cards and in
 the seller's inventory. Reject personal details,

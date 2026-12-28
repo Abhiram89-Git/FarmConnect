@@ -977,12 +977,36 @@ test('editing an approved rating hides it from the dealer profile until moderate
   });
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /Reviews \(1\)/ }));
-  expect(await screen.findByText('Unverified purchases')).toBeInTheDocument();
+  expect(await screen.findByText('Purchase unverified')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Rating'), { target: { value: '3' } });
   fireEvent.click(screen.getByRole('button', { name: 'Submit for review' }));
   expect(await screen.findByText('Awaiting approval')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Reviews (0)' }));
   expect(screen.getByRole('button', { name: 'Reviews (0)', expanded: false })).toBeInTheDocument();
+});
+
+test('dealer reviews distinguish delivery records and keep ratings attached when sorted', async () => {
+  window.history.replaceState({}, '', '/dealers/7?pin=507001');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/dealers/7?pin=507001') return json({
+      shop: 'Example shop', kind: 'fertilizer', products: [{ id: 2, kind: 'fertilizer',
+        name: 'Compost', pack: '5 kg', price: 180, quantity: 4, rating: 3, reviewCount: 2, updatedAt: 1000 }]
+    });
+    if (url === '/api/dealer-products/2/reviews?pin=507001') return json({ reviews: [
+      { rating: 5, comment: 'Good pack', updatedAt: 2000, deliveryMatched: 0 },
+      { rating: 1, comment: 'Damaged pack', updatedAt: 1000, deliveryMatched: 1 }
+    ] });
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /Reviews \(2\)/ }));
+  fireEvent.change(await screen.findByLabelText('Sort reviews'), { target: { value: 'low' } });
+  const reviews = document.querySelectorAll('.dealer-review');
+  expect(reviews[0]).toHaveTextContent('Damaged pack');
+  expect(reviews[0]).toHaveTextContent('Delivered order matched');
+  expect(reviews[1]).toHaveTextContent('Purchase unverified');
 });
 
 test('dealer registration sends affirmative contact consent and individual delivery PINs', async () => {
@@ -1042,6 +1066,10 @@ test('Google admin can open the overview and review queues from their profile', 
       checkoutEnabled: false, stock: { dealers: 1, products: 4, pins: 3 }, districtCount: 33,
       missingCrops: ['Adilabad'], missingOperators: [], mandi: { districts: 0, today: 0 }
     });
+    if (url === '/api/admin/growth') return json({
+      activity: { services: 6, requested: 2, growers: 3, crops: 5, reviews: 1 },
+      orders: { recent: 12, previous: 9, buyers: 8, products: 4 }
+    });
     if (url.startsWith('/api/admin/analytics?')) {
       const daily = [{ date: '2026-12-26', orders: 2, delivered: 1, deliveredValue: 540, cancelled: 1, demos: 3 }];
       if (url.endsWith('days=30')) daily.unshift({ date: '2026-12-01', orders: 2, delivered: 1, deliveredValue: 180, cancelled: 0, demos: 0 });
@@ -1081,6 +1109,11 @@ test('Google admin can open the overview and review queues from their profile', 
   expect(await screen.findByText(/₹540/)).toBeVisible();
   fireEvent.change(screen.getByRole('combobox', { name: 'Analytics period' }), { target: { value: '30' } });
   expect(await screen.findByText(/₹720/)).toBeVisible();
+  expect(global.fetch.mock.calls.some(([url]) => url === '/api/admin/growth')).toBe(false);
+  fireEvent.click(screen.getByText('Growth & marketplace activity'));
+  expect(await screen.findByText('Previous 7 days: 9 (+3)')).toBeVisible();
+  expect(screen.getByText('2 / 6')).toBeVisible();
+  fireEvent.click(screen.getByText('Daily dealer orders'));
   expect(screen.getByText('1 Dec')).toHaveAttribute('datetime', '2026-12-01');
   expect(await screen.findByText('No applications')).toBeInTheDocument();
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/dealer/moderation')).toBe(true);
@@ -1256,6 +1289,10 @@ test('a signed-in farmer can retry a failed catalogue request and update account
 test('Tamil crop search matches translated categories, units and soil names', async () => {
   render(<App />);
   await screen.findByRole('link', { name: 'Sign in' });
+  const rice = screen.getByRole('heading', { name: 'Rice' }).closest('.crop-card-enhanced');
+  expect(within(rice).getByText('Varieties')).not.toBeVisible();
+  fireEvent.click(within(rice).getByText('Varieties, tips & more'));
+  expect(within(rice).getByText('Varieties')).toBeVisible();
   fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'ta' } });
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'தானியம்' } });
   expect(screen.getByText('களிமண்')).toBeVisible();

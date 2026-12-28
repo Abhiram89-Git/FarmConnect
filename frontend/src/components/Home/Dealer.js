@@ -64,12 +64,19 @@ export function DealerProfile() {
   return <div className="trade trade-stack">
     <Link to="/fertilizers">← {t('Local dealers','உள்ளூர் விற்பனையாளர்கள்','స్థానిక డీలర్లు','स्थानीय विक्रेता')}</Link>
     <Results result={result}>{({ shop, kind, products }) => <>
-      <h1>{shop}</h1>
-      <strong>{category(kind, t)} · {t('Delivery PIN code','அஞ்சல் குறியீடு','డెలివరీ పిన్ కోడ్','डिलीवरी पिन कोड')}: {pin}</strong>
-      <p>{t('Licence reviewed manually. Contact the dealer to confirm delivery.',
-        'உரிமம் சரிபார்க்கப்பட்டது. விநியோகத்தை விற்பனையாளரிடம் உறுதி செய்யவும்.',
-        'లైసెన్స్ పరిశీలించారు. డెలివరీని డీలర్‌తో నిర్ధారించండి.',
-        'लाइसेंस की मैन्युअल जाँच हुई है। डिलीवरी विक्रेता से तय करें।')}</p>
+      <header className="trade-panel trade-stack shop-identity">
+        <div className="trade-row">
+          <h1>{shop}</h1>
+          <small className="dealer-reviewed"><ShieldCheck size={18} aria-hidden="true" />
+            {t('Licence manually reviewed','உரிமம் நேரடியாகச் சரிபார்க்கப்பட்டது','లైసెన్స్ మానవీయంగా పరిశీలించబడింది','लाइसेंस की मैन्युअल जाँच हुई है')}
+          </small>
+        </div>
+        <strong>{category(kind, t)} · {t('Products','பொருட்கள்','ఉత్పత్తులు','उत्पाद')}: {products.length} · PIN {pin}</strong>
+        <small>{t('Confirm delivery with the dealer. Licence review is not a product guarantee.',
+          'விநியோகத்தை விற்பனையாளரிடம் உறுதிசெய்க. உரிமச் சோதனை பொருளுக்கு உத்தரவாதமல்ல.',
+          'డెలివరీని డీలర్‌తో నిర్ధారించండి. లైసెన్స్ పరిశీలన ఉత్పత్తికి హామీ కాదు.',
+          'डिलीवरी विक्रेता से तय करें। लाइसेंस की जाँच उत्पाद की गारंटी नहीं है।')}</small>
+      </header>
       <div className="trade-grid">{products.map(item => <DealerCard profile key={`${user?.id}:${item.id}`} item={item} pin={pin} />)}</div>
     </>}</Results>
   </div>

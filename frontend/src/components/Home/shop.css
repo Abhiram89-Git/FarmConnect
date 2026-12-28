@@ -40,8 +40,23 @@
   border-radius: 12px;
   font-weight: 700;
 }
-.dealer-review { overflow-wrap: anywhere; }
-.dealer-review p { white-space: pre-wrap; }
+.shop-identity.trade-panel {
+  gap: 10px;
+  background: linear-gradient(110deg, var(--surface-soft), var(--surface));
+  border-inline-start: 4px solid var(--green);
+}
+.shop-identity h1 { margin: 0; }
+.shop-identity .dealer-reviewed { align-self: center; }
+.dealer-review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.dealer-review p { flex-basis: 100%; margin: 0; white-space: pre-wrap; }
 .delivery-card { overflow-wrap: anywhere; }
 .delivery-timeline {
   list-style: none;

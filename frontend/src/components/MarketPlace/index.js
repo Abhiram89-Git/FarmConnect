@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { MapPin, Plus, RefreshCw, Tractor, Wheat } from 'lucide-react'
+import { MapPin, Plus, RefreshCw, Smartphone, Tractor, Wheat } from 'lucide-react'
 import { useFarm, api, matchingNames, VoiceSearch, PhoneRequired } from '../../Farm'
 import { placeName } from '../../placeNames'
 import { Call, Failure, Results, rupees, useAction, useResults } from './shared'
@@ -155,7 +155,7 @@ function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
 }
 
 function Listing({ item, onRemoved, renderBooking, machines, offers }) {
-  const { user, lang, t } = useFarm()
+  const { user, lang, t, mode } = useFarm()
   const { busy, error, run } = useAction()
   const [contact, setContact] = useState(null)
   const [showProfile, setShowProfile] = useState(false)
@@ -163,6 +163,7 @@ function Listing({ item, onRemoved, renderBooking, machines, offers }) {
   const Icon = crop ? Wheat : Tractor
   const unit = crop ? item.unit : serviceUnit(item.unit, t)
   const machine = !crop && Object.hasOwn(machines, item.machine) && machines[item.machine]
+  const phoneAccount = mode === 'firebase' && !!item.phoneAccount
   function remove() {
     if (!window.confirm(`${t('Deactivate listing?', 'விளம்பரத்தை நிறுத்தவா?', 'ప్రకటనను నిలిపివేయాలా?', 'विज्ञापन हटाएँ?')} ${item.title}`)) return
     run(async () => {
@@ -197,10 +198,20 @@ function Listing({ item, onRemoved, renderBooking, machines, offers }) {
     </div>
     <details className="offer-profile" onToggle={e => setShowProfile(e.currentTarget.open)}>
       <summary>{crop ? t('Seller profile','விற்பனையாளர் விவரம்','విక్రేత వివరాలు','विक्रेता प्रोफ़ाइल')
-        : t('Operator profile','இயக்குநர் விவரம்','ఆపరేటర్ వివరాలు','चालक प्रोफ़ाइल')}</summary>
+        : t('Operator profile','இயக்குநர் விவரம்','ఆపరేటర్ వివరాలు','चालक प्रोफ़ाइल')}
+        {phoneAccount && <span className="account-signal"><Smartphone size={15} aria-hidden="true" />
+          {t('Phone sign-in','கைபேசி உள்நுழைவு','ఫోన్ లాగిన్','फ़ोन लॉग इन')}</span>}
+      </summary>
+      {phoneAccount && <small>{t('Phone sign-in does not verify identity or ownership.',
+        'கைபேசி உள்நுழைவு அடையாளம் அல்லது உரிமையை உறுதி செய்யாது.',
+        'ఫోన్ లాగిన్ గుర్తింపు లేదా యాజమాన్యాన్ని నిర్ధారించదు.',
+        'फ़ोन लॉग इन से पहचान या स्वामित्व की पुष्टि नहीं होती।')}</small>}
       <p>{t('Member listing · Confirm availability and terms directly.','உறுப்பினர் பதிவு · இருப்பையும் விதிகளையும் நேரடியாக உறுதிசெய்க.',
         'సభ్యుని ప్రకటన · లభ్యత, నిబంధనలు నేరుగా నిర్ధారించండి.','सदस्य का विज्ञापन · उपलब्धता और शर्तों की सीधे पुष्टि करें।')}</p>
       <strong>{t('Offers in these results','இந்த முடிவுகளில் பதிவுகள்','ఈ ఫలితాల్లో ప్రకటనలు','इन नतीजों में ऑफ़र')}: {offers.length}</strong>
+      {showProfile && offers.some(row => row.district && row.district !== item.district) &&
+        <small>{[...new Set(offers.map(row => row.district).filter(Boolean))]
+          .map(district => placeName(district, t)).join(' · ')}</small>}
       {showProfile && offers.filter(row => row.id !== item.id).map(row => <a key={row.id} href={`#offer-${row.id}`}>
         {row.title} · {rupees(row.price, lang)} / {crop ? row.unit : serviceUnit(row.unit, t)}
       </a>)}

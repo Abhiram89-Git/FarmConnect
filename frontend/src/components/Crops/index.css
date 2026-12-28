@@ -173,6 +173,15 @@
 }
 
 /* ==================== CROP CARD ==================== */
+.crop-extra summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: var(--green);
+  font-weight: 650;
+  border-top: 1px solid var(--line);
+}
+.crop-extra > div { margin-top: 12px; }
+
 .crop-card-enhanced {
   background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
   border-radius: 16px;
@@ -237,20 +246,6 @@
   font-size: 12px;
   font-weight: 700;
   margin-bottom: 6px;
-}
-
-.crop-rating {
-  font-size: 13px;
-  color: #f39c12;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.rating-count {
-  color: #718096;
-  font-weight: 600;
-  font-size: 12px;
 }
 
 .crop-description {

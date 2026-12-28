@@ -27,8 +27,6 @@ const supplies = t => [
         crops: ['Rice', 'Wheat', 'Vegetables'],
         localSuppliers: '5 suppliers nearby',
         contact: '☎️ 9876543210',
-        rating: 4.5,
-        reviews: 148
       },
       {
         id: 2,
@@ -46,8 +44,6 @@ const supplies = t => [
         crops: ['All crops'],
         localSuppliers: '8 suppliers nearby',
         contact: '☎️ 9876543211',
-        rating: 4.8,
-        reviews: 256
       },
       {
         id: 3,
@@ -65,8 +61,6 @@ const supplies = t => [
         crops: ['Vegetables', 'Fruits', 'Pulses'],
         localSuppliers: '4 suppliers nearby',
         contact: '☎️ 9876543212',
-        rating: 4.6,
-        reviews: 189
       },
       {
         id: 4,
@@ -84,8 +78,6 @@ const supplies = t => [
         crops: ['Cotton', 'Sugarcane', 'Vegetables'],
         localSuppliers: '6 suppliers nearby',
         contact: '☎️ 9876543213',
-        rating: 4.3,
-        reviews: 127
       }
     ]
   },
@@ -111,8 +103,6 @@ const supplies = t => [
         crops: ['Rice'],
         localSuppliers: '10 suppliers nearby',
         contact: '☎️ 9876543214',
-        rating: 4.9,
-        reviews: 412
       },
       {
         id: 6,
@@ -130,8 +120,6 @@ const supplies = t => [
         crops: ['Tomato'],
         localSuppliers: '7 suppliers nearby',
         contact: '☎️ 9876543215',
-        rating: 4.7,
-        reviews: 334
       },
       {
         id: 7,
@@ -149,8 +137,6 @@ const supplies = t => [
         crops: ['Mango'],
         localSuppliers: '3 suppliers nearby',
         contact: '☎️ 9876543216',
-        rating: 4.8,
-        reviews: 198
       },
       {
         id: 8,
@@ -168,8 +154,6 @@ const supplies = t => [
         crops: ['Onion'],
         localSuppliers: '9 suppliers nearby',
         contact: '☎️ 9876543217',
-        rating: 4.6,
-        reviews: 267
       }
     ]
   },
@@ -195,8 +179,6 @@ const supplies = t => [
         crops: ['All crops'],
         localSuppliers: '5 suppliers nearby',
         contact: '☎️ 9876543218',
-        rating: 4.8,
-        reviews: 456
       },
       {
         id: 10,
@@ -214,8 +196,6 @@ const supplies = t => [
         crops: ['All crops'],
         localSuppliers: '6 suppliers nearby',
         contact: '☎️ 9876543219',
-        rating: 4.5,
-        reviews: 289
       },
       {
         id: 11,
@@ -233,8 +213,6 @@ const supplies = t => [
         crops: ['All crops'],
         localSuppliers: '4 suppliers nearby',
         contact: '☎️ 9876543220',
-        rating: 4.7,
-        reviews: 178
       },
       {
         id: 12,
@@ -252,8 +230,6 @@ const supplies = t => [
         crops: ['All crops'],
         localSuppliers: '2 suppliers nearby',
         contact: '☎️ 9876543221',
-        rating: 4.9,
-        reviews: 312
       }
     ]
   }
@@ -340,8 +316,6 @@ class Plants extends Component {
     return items.sort((a, b) => {
       if (this.state.sortBy === 'recommended') {
         return b.recommended - a.recommended
-      } else if (this.state.sortBy === 'rating') {
-        return b.rating - a.rating
       } else if (this.state.sortBy === 'price') {
         return this.state.sortOrder === 'asc' ? a.priceRange.min - b.priceRange.min : b.priceRange.max - a.priceRange.max
       }
@@ -361,9 +335,6 @@ class Plants extends Component {
           <span className='product-emoji-large'>{item.emoji}</span>
           <div className='product-info-header'>
             <h3 className='product-name'>{productName(item, t)}</h3>
-            <div className='product-rating'>
-              {'⭐'.repeat(Math.floor(item.rating))} <span className='rating-text'>({item.reviews} {t('reviews','மதிப்புரைகள்','సమీక్షలు','समीक्षाएँ')})</span>
-            </div>
           </div>
         </div>
 
@@ -460,7 +431,6 @@ class Plants extends Component {
               onChange={(e) => this.setState({ sortBy: e.target.value })}
             >
               <option value='recommended'>{t('Featured','சிறப்பு','ప్రత్యేకం','विशेष')}</option>
-              <option value='rating'>{t('Highest rated','அதிக மதிப்பீடு','అధిక రేటింగ్','उच्च रेटिंग')}</option>
               <option value='price'>{t('Lowest price first','குறைந்த விலை முதல்','తక్కువ ధర మొదట','कम कीमत पहले')}</option>
             </select>
           </div>

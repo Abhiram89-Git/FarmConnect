@@ -275,8 +275,11 @@ module.exports = function registerDealers(app, db, requireUser, checkoutEnabled 
     next();
   }
   app.get('/api/dealer-products/:id/reviews', requirePin, visibleProduct, async (req, res) => {
-    const reviews = await db.prepare(`SELECT rating,comment,"updatedAt" FROM product_reviews
-      WHERE "productId"=? AND status='approved' ORDER BY "updatedAt" DESC`).all(req.product.id);
+    const reviews = await db.prepare(`SELECT r.rating,r.comment,r."updatedAt",
+      CASE WHEN EXISTS (SELECT 1 FROM dealer_orders o
+        WHERE o."productId"=r."productId" AND o."buyerId"=r."userId"
+          AND o.status='delivered' AND o."deliveredAt"<=r."updatedAt") THEN 1 ELSE 0 END AS "deliveryMatched"
+      FROM product_reviews r WHERE r."productId"=? AND r.status='approved' ORDER BY r."updatedAt" DESC,r.id DESC`).all(req.product.id);
     const mine = req.user && await db.prepare('SELECT rating,comment,status FROM product_reviews WHERE "productId"=? AND "userId"=?')
       .get(req.product.id, req.user.id);
     res.json({ reviews, mine: mine || null, canReview: Boolean(req.user && req.user.id !== req.product.userId && !isAdmin(req.user)),

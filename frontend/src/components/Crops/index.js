@@ -24,8 +24,6 @@ export const cropGuide = t => [
     suitableDist: 'Tamil Nadu, Andhra Pradesh, Telangana',
     suppliers: '18 suppliers',
     contact: '9876543230',
-    rating: 4.6,
-    reviews: 234,
     recommended: true,
     tips: t('Ensure puddled fields and proper water management','வயலை சேறாக்கி நீரை முறையாக நிர்வகிக்கவும்','పొలం దమ్ము చేసి నీటిని సరిగ్గా నిర్వహించండి','खेत में पडलिंग करें और पानी का सही प्रबंधन करें'),
     healthBenefits: t('Rich in carbohydrates for energy','ஆற்றல் தரும் மாவுச்சத்து நிறைந்தது','శక్తినిచ్చే పిండి పదార్థాలు అధికం','ऊर्जा देने वाले कार्बोहाइड्रेट से भरपूर'),
@@ -49,8 +47,6 @@ export const cropGuide = t => [
     suitableDist: 'Andhra Pradesh, Karnataka, Telangana',
     suppliers: '12 suppliers',
     contact: '9876543231',
-    rating: 4.4,
-    reviews: 189,
     recommended: true,
     tips: t('Monitor pest attacks, especially bollworm','குறிப்பாக காய்ப்புழு தாக்கத்தைக் கண்காணிக்கவும்','ముఖ్యంగా కాయతొలుచు పురుగులను గమనించండి','खासकर सुंडी के हमले पर नज़र रखें'),
     healthBenefits: t('Textile & industrial use','நெசவு மற்றும் தொழில்துறை பயன்பாடு','వస్త్ర, పారిశ్రామిక వినియోగం','वस्त्र और औद्योगिक उपयोग'),
@@ -74,8 +70,6 @@ export const cropGuide = t => [
     suitableDist: 'Andhra Pradesh, Karnataka',
     suppliers: '15 suppliers',
     contact: '9876543232',
-    rating: 4.7,
-    reviews: 267,
     recommended: true,
     tips: t('Drip irrigation recommended for better yield','அதிக மகசூலுக்கு சொட்டு நீர்ப்பாசனம் பரிந்துரைக்கப்படுகிறது','మంచి దిగుబడికి బిందు సేద్యం సూచించబడింది','बेहतर उपज के लिए ड्रिप सिंचाई की सलाह है'),
     healthBenefits: t('Vitamin C and antioxidants','வைட்டமின் C மற்றும் ஆக்சிஜனேற்ற எதிர்ப்பிகள்','విటమిన్ C, యాంటీఆక్సిడెంట్లు','विटामिन C और एंटीऑक्सीडेंट'),
@@ -99,8 +93,6 @@ export const cropGuide = t => [
     suitableDist: 'Madhya Pradesh, Rajasthan',
     suppliers: '10 suppliers',
     contact: '9876543233',
-    rating: 4.3,
-    reviews: 156,
     recommended: false,
     tips: t('Protect from frost during flowering','பூக்கும் போது உறைபனியிலிருந்து பாதுகாக்கவும்','పూత దశలో మంచు నుంచి కాపాడండి','फूल आने पर पाले से बचाएँ'),
     healthBenefits: t('Protein and minerals','புரதம் மற்றும் தாதுக்கள்','మాంసకృత్తులు, ఖనిజాలు','प्रोटीन और खनिज'),
@@ -124,8 +116,6 @@ export const cropGuide = t => [
     suitableDist: t('All regions (drought-prone areas)','அனைத்துப் பகுதிகள் (வறட்சிப் பகுதிகள்)','అన్ని ప్రాంతాలు (కరవు ప్రాంతాలు)','सभी क्षेत्र (सूखा प्रभावित इलाके)'),
     suppliers: '8 suppliers',
     contact: '9876543234',
-    rating: 4.5,
-    reviews: 198,
     recommended: true,
     tips: t('Drought-tolerant, minimal water requirement','வறட்சியைத் தாங்கும், குறைந்த நீர் போதும்','కరువును తట్టుకుంటుంది, తక్కువ నీరు చాలు','सूखा सहन करती है, कम पानी चाहिए'),
     healthBenefits: t('Gluten-free, high fiber, energy rich','குளூட்டன் இல்லாதது, நார்ச்சத்து மற்றும் ஆற்றல் அதிகம்','గ్లూటెన్ రహితం, పీచు, శక్తి అధికం','ग्लूटेन रहित, रेशे और ऊर्जा से भरपूर'),
@@ -149,8 +139,6 @@ export const cropGuide = t => [
     suitableDist: 'Maharashtra, Madhya Pradesh',
     suppliers: '14 suppliers',
     contact: '9876543235',
-    rating: 4.6,
-    reviews: 223,
     recommended: true,
     tips: t('Rotate crops and monitor pests','பயிர் சுழற்சி செய்து பூச்சிகளைக் கண்காணிக்கவும்','పంట మార్పిడి చేసి పురుగులను గమనించండి','फसल चक्र अपनाएँ और कीटों पर नज़र रखें'),
     healthBenefits: t('High protein, omega fatty acids','அதிக புரதம், ஒமேகா கொழுப்பு அமிலங்கள்','ప్రోటీన్, ఒమేగా కొవ్వు ఆమ్లాలు','प्रोटीन और ओमेगा फैटी एसिड'),
@@ -174,8 +162,6 @@ export const cropGuide = t => [
     suitableDist: t('Pan India','இந்தியா முழுவதும்','భారతదేశమంతటా','पूरे भारत में'),
     suppliers: '16 suppliers',
     contact: '9876543236',
-    rating: 4.7,
-    reviews: 289,
     recommended: true,
     tips: t('Hybrid varieties recommended for higher yields','அதிக மகசூலுக்கு கலப்பின ரகங்கள் பரிந்துரைக்கப்படுகின்றன','అధిక దిగుబడికి సంకర రకాలను పరిశీలించండి','अधिक उपज के लिए संकर किस्मों की सलाह है'),
     healthBenefits: t('Carbs, B vitamins, antioxidants','மாவுச்சத்து, B வைட்டமின்கள், ஆக்சிஜனேற்ற எதிர்ப்பிகள்','పిండి పదార్థాలు, B విటమిన్లు, యాంటీఆక్సిడెంట్లు','कार्बोहाइड्रेट, B विटामिन, एंटीऑक्सीडेंट'),
@@ -200,8 +186,6 @@ export const cropGuide = t => [
     suitableDist: 'Uttar Pradesh, Maharashtra',
     suppliers: '11 suppliers',
     contact: '9876543237',
-    rating: 4.5,
-    reviews: 245,
     recommended: false,
     tips: t('Heavy feeder, requires frequent irrigation','அதிக சத்தும் அடிக்கடி நீர்ப்பாசனமும் தேவை','ఎక్కువ పోషకాలు, తరచూ నీటి పారుదల అవసరం','अधिक पोषण और नियमित सिंचाई ज़रूरी है'),
     healthBenefits: t('Sugar production, jaggery making','சர்க்கரை மற்றும் வெல்லம் தயாரித்தல்','చక్కెర, బెల్లం తయారీ','चीनी और गुड़ का उत्पादन'),
@@ -269,8 +253,6 @@ class EnhancedCrops extends Component {
     return crops.sort((a, b) => {
       if (this.state.sortBy === 'recommended') {
         return b.recommended - a.recommended
-      } else if (this.state.sortBy === 'rating') {
-        return b.rating - a.rating
       } else if (this.state.sortBy === 'yield') {
         return parseInt(b.avgYield) - parseInt(a.avgYield)
       }
@@ -290,10 +272,6 @@ class EnhancedCrops extends Component {
           <div className='crop-header-info'>
             <h3 className='crop-name'>{t(crop.name, ...crop.names)}</h3>
             <p className='crop-type-badge'>{cropType(crop.type, t)}</p>
-            <div className='crop-rating'>
-              {'⭐'.repeat(Math.floor(crop.rating))}
-              <span className='rating-count'>({crop.reviews})</span>
-            </div>
           </div>
         </div>
 
@@ -322,15 +300,6 @@ class EnhancedCrops extends Component {
           </div>
         </div>
 
-        <div className='crop-varieties'>
-          <span className='varieties-label'>{t('Varieties','ரகங்கள்','రకాలు','किस्में')}</span>
-          <div className='varieties-list'>
-            {crop.varieties.map((v, idx) => (
-              <span key={idx} className='variety-tag'>{v}</span>
-            ))}
-          </div>
-        </div>
-
         <div className='crop-soil-info'>
           <span className='soil-label'>{t('Suitable soil','ஏற்ற மண்','అనువైన నేల','उपयुक्त मिट्टी')}</span>
           <div className='soil-list'>
@@ -340,6 +309,14 @@ class EnhancedCrops extends Component {
           </div>
         </div>
 
+        <details className="crop-extra">
+          <summary>{t('Varieties, tips & more','ரகங்கள், குறிப்புகள் மற்றும் பல','రకాలు, సూచనలు, మరిన్ని','किस्में, सुझाव और जानकारी')}</summary>
+          <div className='crop-varieties'>
+            <span className='varieties-label'>{t('Varieties','ரகங்கள்','రకాలు','किस्में')}</span>
+            <div className='varieties-list'>
+              {crop.varieties.map(v => <span key={v} className='variety-tag'>{v}</span>)}
+            </div>
+          </div>
         <div className='crop-benefits'>
           <span className='benefits-label'>{t('Benefits','நன்மைகள்','ప్రయోజనాలు','लाभ')}</span>
           <p className='benefits-text'>{crop.healthBenefits}</p>
@@ -370,6 +347,7 @@ class EnhancedCrops extends Component {
             <FaMapMarkerAlt /> {locationLabel(crop.suitableDist, t)}
           </div>
         </div>
+        </details>
       </div>
     )
   }
@@ -413,7 +391,6 @@ class EnhancedCrops extends Component {
               onChange={(e) => this.setState({ sortBy: e.target.value })}
             >
               <option value='recommended'>{t('Featured','சிறப்பு','ప్రత్యేకం','विशेष')}</option>
-              <option value='rating'>{t('Highest rated','அதிக மதிப்பீடு','అధిక రేటింగ్','उच्च रेटिंग')}</option>
               <option value='yield'>{t('Best yield','அதிக மகசூல்','అధిక దిగుబడి','अधिक उपज')}</option>
             </select>
             <button className='crop-clear-btn' onClick={this.onClearFilters}>

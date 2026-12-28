@@ -1073,9 +1073,33 @@ body.dark-mode .trade-error { color: #ffddc9; background: #432b21; }
   min-height: 44px;
 }
 
+.guide-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 12px;
+}
+.guide-filters label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.guide-filters select { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+@media (max-width: 32rem) {
+  .enhanced-plants-container .guide-filters label:first-child { grid-column: 1 / -1; }
+}
+:is(.enhanced-crops-container, .enhanced-plants-container) .search-bar { align-items: center; }
 .farm-app .site-main :is(.results-info, .crops-results-info) {
-  margin: 0 0 24px;
-  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 8px 12px;
   border: 0;
   border-left: 3px solid var(--green);
   border-radius: 0 8px 8px 0;
@@ -1086,6 +1110,7 @@ body.dark-mode .trade-error { color: #ffddc9; background: #432b21; }
 
 .farm-app :is(.results-info, .crops-results-info) p {
   margin: 0;
+  flex: 1 1 12rem;
 }
 
 .farm-app .site-main :is(.products-container, .crops-main-container, .sell-buy, .sell-buy-section) {
@@ -1296,6 +1321,53 @@ body.dark-mode .trade-error { color: #ffddc9; background: #432b21; }
 .farm-app .crop-card-actions button {
   flex: 1;
 }
+
+.farm-app .site-main :is(.crop-card-header, .product-header-enhanced) {
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.farm-app .site-main :is(.crop-card-header, .product-header-enhanced) :is(.crop-recommended-badge, .recommended-badge) {
+  margin: 0;
+  max-width: 32%;
+}
+.farm-app .site-main :is(.crop-emoji-large, .product-emoji-large) { min-width: 36px; font-size: 2rem; }
+.crop-card-header .crop-type-badge { margin: 0; }
+.farm-app .site-main :is(.crop-card-enhanced, .enhanced-product-card) :is(.crop-specs-grid, .product-details-grid) {
+  padding: 10px 0;
+  gap: 10px;
+  margin-bottom: 10px;
+  border-bottom: 0;
+}
+.farm-app .site-main :is(.crops-grid, .products-grid) { align-items: start; }
+:is(.crop-extra, .supply-extra) summary {
+  cursor: pointer;
+  padding: 12px 0;
+  min-height: 44px;
+  color: var(--green);
+  font-weight: 650;
+  border-top: 1px solid var(--line);
+}
+.supply-extra .price-info { flex-wrap: wrap; }
+.farm-planner > section { gap: 12px; }
+#planner-matches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 8px;
+}
+#planner-matches:empty { display: none; }
+#planner-matches a {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface-soft);
+  text-decoration: none;
+}
+#planner-matches strong { color: var(--green); }
+#planner-matches a:hover strong { text-decoration: underline; }
 
 .farm-social-container .search-bar { align-items: center; }
 .social-post-card .post-time { color: var(--green); font-weight: 650; }

@@ -173,13 +173,6 @@
 }
 
 /* ==================== CROP CARD ==================== */
-.crop-extra summary {
-  cursor: pointer;
-  padding: 12px 0;
-  color: var(--green);
-  font-weight: 650;
-  border-top: 1px solid var(--line);
-}
 .crop-extra > div { margin-top: 12px; }
 
 .crop-card-enhanced {
@@ -273,13 +266,7 @@
 .crop-spec-item {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  align-items: center;
-  text-align: center;
-}
-
-.spec-emoji {
-  font-size: 20px;
+  gap: 2px;
 }
 
 .spec-label {
@@ -820,10 +807,6 @@
   .crop-specs-grid {
     gap: 8px;
     padding: 8px;
-  }
-
-  .spec-emoji {
-    font-size: 16px;
   }
 
   .spec-label {

@@ -177,6 +177,9 @@ customer ratings.
 
 Open **Home → Smart farm planner** (`/planner`) without signing in. Soil type
 and Kharif/Rabi filters compare the eight existing crop guide examples.
+The planner previews the first three matches; **Show all crops** expands
+the remaining matches. In Seeds and supplies, expand **Usage, benefits &
+example price** for the additional reference information.
 Named state examples (including Telangana [rice](https://invest.telangana.gov.in/sectors/food-processing/)
 and [cotton](https://invest.telangana.gov.in/sectors/textiles-and-apparel/))
 and [Coimbatore district crops](https://coimbatore.nic.in/agriculture/)

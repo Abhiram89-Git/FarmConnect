@@ -2,7 +2,7 @@ import './index.css'
 import { Component } from 'react'
 import { FarmContext, VoiceSearch } from '../../Farm'
 import { locationLabel } from '../../placeNames'
-import { FaFilter, FaRedo, FaMapMarkerAlt } from 'react-icons/fa'
+import { FaRedo, FaMapMarkerAlt } from 'react-icons/fa'
 
 // Enhanced Crops Data
 export const cropGuide = t => [
@@ -234,10 +234,6 @@ class EnhancedCrops extends Component {
     sortBy: 'recommended'
   }
 
-  onFilterChange = (category) => {
-    this.setState({ selectedCategory: category, searchInput: '' })
-  }
-
   onClearFilters = () => {
     this.setState({ selectedCategory: 'All', searchInput: '', sortBy: 'recommended' })
   }
@@ -265,36 +261,29 @@ class EnhancedCrops extends Component {
 
     return (
       <div key={crop.id} className='crop-card-enhanced'>
-        {crop.recommended && <div className='crop-recommended-badge'>{t('Featured','சிறப்பு','ప్రత్యేకం','विशेष')}</div>}
-
         <div className='crop-card-header'>
-          <span className='crop-emoji-large'>{crop.emoji}</span>
+          <span className='crop-emoji-large' aria-hidden="true">{crop.emoji}</span>
           <div className='crop-header-info'>
             <h3 className='crop-name'>{t(crop.name, ...crop.names)}</h3>
             <p className='crop-type-badge'>{cropType(crop.type, t)}</p>
           </div>
+          {crop.recommended && <span className='crop-recommended-badge'>{t('Featured','சிறப்பு','ప్రత్యేకం','विशेष')}</span>}
         </div>
-
-        <p className='crop-description'>{crop.description}</p>
 
         <div className='crop-specs-grid'>
           <div className='crop-spec-item'>
-            <span className='spec-emoji'>🌾</span>
             <span className='spec-label'>{t('Season','பருவம்','కాలం','मौसम')}</span>
             <span className='spec-value'>{crop.season}</span>
           </div>
           <div className='crop-spec-item'>
-            <span className='spec-emoji'>💧</span>
             <span className='spec-label'>{t('Water need','நீர்த் தேவை','నీటి అవసరం','पानी की ज़रूरत')}</span>
             <span className='spec-value'>{crop.waterRequired}</span>
           </div>
           <div className='crop-spec-item'>
-            <span className='spec-emoji'>📏</span>
             <span className='spec-label'>{t('Cycle','காலம்','వ్యవధి','अवधि')}</span>
-            <span className='spec-value'>{crop.cycleDays}</span>
+            <span className='spec-value'>{crop.cycleDays} {t('days','நாட்கள்','రోజులు','दिन')}</span>
           </div>
           <div className='crop-spec-item'>
-            <span className='spec-emoji'>📈</span>
             <span className='spec-label'>{t('Average yield','சராசரி மகசூல்','సగటు దిగుబడి','औसत उपज')}</span>
             <span className='spec-value'>{crop.avgYield} {crop.yieldUnit || t('quintals/acre','குவிண்டால்/ஏக்கர்','క్వింటాళ్లు/ఎకరం','क्विंटल/एकड़')}</span>
           </div>
@@ -311,6 +300,7 @@ class EnhancedCrops extends Component {
 
         <details className="crop-extra">
           <summary>{t('Varieties, tips & more','ரகங்கள், குறிப்புகள் மற்றும் பல','రకాలు, సూచనలు, మరిన్ని','किस्में, सुझाव और जानकारी')}</summary>
+          <p className='crop-description'>{crop.description}</p>
           <div className='crop-varieties'>
             <span className='varieties-label'>{t('Varieties','ரகங்கள்','రకాలు','किस्में')}</span>
             <div className='varieties-list'>
@@ -367,25 +357,14 @@ class EnhancedCrops extends Component {
         </header>
 
         {/* FILTER BAR */}
-        <div className='crops-filter-bar'>
-          <div className='filter-section'>
-            <span className='filter-label-text'><FaFilter /> {t('Crop type','பயிர் வகை','పంట రకం','फ़सल का प्रकार')}</span>
-            <div className='filter-buttons-container'>
-              {categories.map(category => (
-                <button
-                  key={category}
-                  className={`crop-filter-btn ${selectedCategory === category ? 'active' : ''}`}
-                  onClick={() => this.onFilterChange(category)}
-                >
-                  {cropType(category, t)}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className='sort-section'>
+        <div className="guide-filters">
+          <label>{t('Crop type','பயிர் வகை','పంట రకం','फ़सल का प्रकार')}
+            <select value={selectedCategory} onChange={event => this.setState({ selectedCategory: event.target.value })}>
+              {categories.map(category => <option key={category} value={category}>{cropType(category, t)}</option>)}
+            </select>
+          </label>
+          <label>{t('Sort by','வரிசை','క్రమం','क्रम')}
             <select
-              className='crop-sort-select'
               aria-label={t('Sort crops','பயிர்களை வரிசைப்படுத்து','పంటల క్రమం','फ़सल क्रम')}
               value={sortBy}
               onChange={(e) => this.setState({ sortBy: e.target.value })}
@@ -393,15 +372,16 @@ class EnhancedCrops extends Component {
               <option value='recommended'>{t('Featured','சிறப்பு','ప్రత్యేకం','विशेष')}</option>
               <option value='yield'>{t('Best yield','அதிக மகசூல்','అధిక దిగుబడి','अधिक उपज')}</option>
             </select>
-            <button className='crop-clear-btn' onClick={this.onClearFilters}>
-              <FaRedo /> {t('Reset','மீட்டமை','రీసెట్','रीसेट')}
-            </button>
-          </div>
+          </label>
         </div>
 
         {/* RESULTS INFO */}
         <div className='crops-results-info'>
           <p role="status">{t('Crops','பயிர்கள்','పంటలు','फ़सलें')}: <strong>{filteredCrops.length}</strong></p>
+          {(searchInput || selectedCategory !== 'All' || sortBy !== 'recommended') &&
+            <button className='crop-clear-btn' onClick={this.onClearFilters}>
+              <FaRedo /> {t('Reset','மீட்டமை','రీసెట్','रीसेट')}
+            </button>}
         </div>
 
         {/* CROPS GRID */}

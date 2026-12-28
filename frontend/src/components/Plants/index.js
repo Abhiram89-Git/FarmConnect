@@ -1,7 +1,7 @@
 import './index.css'
 import { Component } from 'react'
 import { FarmContext, matchingNames, VoiceSearch } from '../../Farm'
-import { FaFilter, FaRedo } from 'react-icons/fa'
+import { FaRedo } from 'react-icons/fa'
 
 // Enhanced Agriculture Data with Local Relevance
 const supplies = t => [
@@ -329,26 +329,17 @@ class Plants extends Component {
 
     return (
       <div key={item.id} className='enhanced-product-card'>
-        {item.recommended && <div className='recommended-badge'>{t('Featured','சிறப்பு','ప్రత్యేకం','विशेष')}</div>}
-        
         <div className='product-header-enhanced'>
-          <span className='product-emoji-large'>{item.emoji}</span>
+          <span className='product-emoji-large' aria-hidden="true">{item.emoji}</span>
           <div className='product-info-header'>
             <h3 className='product-name'>{productName(item, t)}</h3>
           </div>
+          {item.recommended && <span className='recommended-badge'>{t('Featured','சிறப்பு','ప్రత్యేకం','विशेष')}</span>}
         </div>
 
         <p className='product-description'>{item.description}</p>
 
         <div className='product-details-grid'>
-          <div className='detail-item'>
-            <span className='detail-label'>{t('Dosage','அளவு','మోతాదు','मात्रा')}</span>
-            <span className='detail-value'>{item.dosage}</span>
-          </div>
-          <div className='detail-item'>
-            <span className='detail-label'>{t('Application','பயன்பாடு','వినియోగం','उपयोग')}</span>
-            <span className='detail-value'>{item.application}</span>
-          </div>
           <div className='detail-item'>
             <span className='detail-label'>{t('Season','பருவம்','కాలం','मौसम')}</span>
             <span className='detail-value'>{labels[item.season]}</span>
@@ -359,6 +350,18 @@ class Plants extends Component {
           </div>
         </div>
 
+        <details className="supply-extra">
+          <summary>{t('Usage, benefits & example price','பயன்பாடு, நன்மைகள் மற்றும் மாதிரி விலை','వినియోగం, ప్రయోజనాలు, నమూనా ధర','उपयोग, लाभ और उदाहरण मूल्य')}</summary>
+          <div className='product-details-grid'>
+            <div className='detail-item'>
+              <span className='detail-label'>{t('Dosage','அளவு','మోతాదు','मात्रा')}</span>
+              <span className='detail-value'>{item.dosage}</span>
+            </div>
+            <div className='detail-item'>
+              <span className='detail-label'>{t('Application','பயன்பாடு','వినియోగం','उपयोग')}</span>
+              <span className='detail-value'>{item.application}</span>
+            </div>
+          </div>
         <div className='product-benefits'>
           <p className='benefits-title'>{t('Key benefits','நன்மைகள்','ప్రయోజనాలు','मुख्य लाभ')}</p>
           <div className='benefits-tags'>
@@ -374,6 +377,7 @@ class Plants extends Component {
             <span className='price-range'>₹{item.priceRange.min} - ₹{item.priceRange.max}</span>
           </div>
         </div>
+        </details>
 
       </div>
     )
@@ -398,34 +402,22 @@ class Plants extends Component {
         </header>
 
         {/* FILTERS */}
-        <div className='enhanced-filter-bar'>
-          <label className="filter-group">
+        <div className="guide-filters">
+          <label>
             {t('My crop','என் பயிர்','నా పంట','मेरी फ़सल')}
-            <select className="sort-select" value={this.state.crop} onChange={event => this.setState({
+            <select value={this.state.crop} onChange={event => this.setState({
               crop: event.target.value, expandedSections: { 0: true, 1: true, 2: true }
             })}>
               {['All crops', ...Array.from(crops).filter(c => c !== 'All crops')].map(c => <option key={c} value={c}>{labels[c]}</option>)}
             </select>
           </label>
-          <div className='filter-group'>
-            <span className='filter-label'><FaFilter /> {t('Season','பருவம்','కాలం','मौसम')}</span>
-            <div className='filter-buttonss'>
-              {seasons.map(season => (
-                <button
-                  key={season}
-                  className={`filter-btn ${this.state.selectedSeason === season ? 'active' : ''}`}
-                  onClick={() => this.setState({ selectedSeason: season })}
-                >
-                  {labels[season]}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className='filter-group'>
-            <span className='filter-label'>{t('Sort by','வரிசை','క్రమం','क्रम')}</span>
-            <select 
-              className='sort-select'
+          <label>{t('Season','பருவம்','కాలం','मौसम')}
+            <select value={this.state.selectedSeason} onChange={event => this.setState({ selectedSeason: event.target.value })}>
+              {seasons.map(season => <option key={season} value={season}>{labels[season]}</option>)}
+            </select>
+          </label>
+          <label>{t('Sort by','வரிசை','క్రమం','क्रम')}
+            <select
               aria-label={t('Sort products','பொருட்களை வரிசைப்படுத்து','ఉత్పత్తుల క్రమం','उत्पाद क्रम')}
               value={this.state.sortBy}
               onChange={(e) => this.setState({ sortBy: e.target.value })}
@@ -433,16 +425,16 @@ class Plants extends Component {
               <option value='recommended'>{t('Featured','சிறப்பு','ప్రత్యేకం','विशेष')}</option>
               <option value='price'>{t('Lowest price first','குறைந்த விலை முதல்','తక్కువ ధర మొదట','कम कीमत पहले')}</option>
             </select>
-          </div>
-
-          <button className='clear-filters-btn' onClick={this.onClearFilters}>
-            <FaRedo /> {t('Reset','மீட்டமை','రీసెట్','रीसेट')}
-          </button>
+          </label>
         </div>
 
         {/* RESULTS INFO */}
         <div className='results-info'>
           <p role="status">{countLabel}: <strong>{filteredItems.length}</strong> · {t('Examples only. Check the product label.', 'மாதிரி மட்டும். லேபிளைப் பார்க்கவும்.', 'నమూనాలు మాత్రమే. లేబుల్ చూడండి.', 'केवल उदाहरण। उत्पाद का लेबल देखें।')}</p>
+          {(this.state.searchInput || this.state.crop !== 'All crops' || this.state.selectedSeason !== 'All' || this.state.sortBy !== 'recommended') &&
+            <button className='clear-filters-btn' onClick={this.onClearFilters}>
+              <FaRedo /> {t('Reset','மீட்டமை','రీసెట్','रीसेट')}
+            </button>}
         </div>
 
         {/* PRODUCTS BY CATEGORY */}

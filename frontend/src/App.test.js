@@ -67,6 +67,12 @@ test('planner distinguishes guide examples from local matches and keeps soil res
   }) : api(url));
   render(<App />);
   await screen.findByText('Compare crops');
+  const cropLinks = () => document.querySelectorAll('a[href^="/crops?q="]');
+  expect(cropLinks()).toHaveLength(3);
+  fireEvent.click(screen.getByRole('button', { name: 'Show all crops (8)' }));
+  expect(cropLinks()).toHaveLength(8);
+  fireEvent.click(screen.getByRole('button', { name: 'Show fewer crops' }));
+  expect(cropLinks()).toHaveLength(3);
   expect(document.querySelector('link[rel="canonical"]').href).toBe('https://farm-connect-oybh.vercel.app/planner');
   fireEvent.change(screen.getByLabelText('Farm location'), { target: { value: '0' } });
   expect(await screen.findByText(/No fresh forecast/)).toBeVisible();
@@ -1301,7 +1307,7 @@ test('a signed-in farmer can retry a failed catalogue request and update account
 test('Tamil crop search matches translated categories, units and soil names', async () => {
   render(<App />);
   await screen.findByRole('link', { name: 'Sign in' });
-  const rice = screen.getByRole('heading', { name: 'Rice' }).closest('.crop-card-enhanced');
+  const rice = (await screen.findByRole('heading', { name: 'Rice' })).closest('.crop-card-enhanced');
   expect(within(rice).getByText('Varieties')).not.toBeVisible();
   fireEvent.click(within(rice).getByText('Varieties, tips & more'));
   expect(within(rice).getByText('Varieties')).toBeVisible();
@@ -1380,15 +1386,18 @@ test('local OTP errors follow a language change without clearing the entered cod
 test('the supplies guide narrows results by crop and keeps the selection when changing language', async () => {
   window.history.replaceState({}, '', '/plants');
   render(<App />);
-  fireEvent.change(screen.getByRole('combobox', { name: /My crop/ }), { target: { value: 'Rice' } });
-  expect(screen.getByText('Certified Paddy Seeds (IR-64)')).toBeInTheDocument();
+  fireEvent.change(await screen.findByRole('combobox', { name: /My crop/ }), { target: { value: 'Rice' } });
+  const seeds = screen.getByText('Certified Paddy Seeds (IR-64)').closest('.enhanced-product-card');
+  expect(within(seeds).getByText('Dosage')).not.toBeVisible();
+  fireEvent.click(within(seeds).getByText('Usage, benefits & example price'));
+  expect(within(seeds).getByText('Dosage')).toBeVisible();
   expect(screen.queryByText('Tomato F1 Hybrid Seeds')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'te' } });
   expect(screen.getByRole('combobox', { name: /నా పంట/ })).toHaveValue('Rice');
   expect(await screen.findByRole('option', { name: 'వరి' })).toBeInTheDocument();
   expect(screen.getByText('ధృవీకరించిన వరి విత్తనాలు (IR-64)')).toBeInTheDocument();
   expect(screen.getByText('తమిళనాడుకు అనువైన అధిక దిగుబడి వరి రకం')).toBeInTheDocument();
-  expect(screen.getByText('20-25 కిలోలు/ఎకరం')).toBeInTheDocument();
+  expect(screen.getByText('20-25 కిలోలు/ఎకరం')).toBeVisible();
 });
 
 test('pack price sorting respects the selected shop and restores catalogue order', async () => {

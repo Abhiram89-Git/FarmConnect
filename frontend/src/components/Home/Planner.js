@@ -11,6 +11,7 @@ function CropMatch() {
   const { t, area } = useFarm()
   const [season, setSeason] = useState('')
   const [soil, setSoil] = useState('')
+  const [expanded, setExpanded] = useState(false)
   const crops = cropGuide(t)
   const soils = [...new Set(crops.flatMap(crop => crop.soilType))]
     .filter(name => !['Well-drained', 'All types', 'Loamy Soil'].includes(name))
@@ -42,13 +43,18 @@ function CropMatch() {
       'வழிகாட்டி எடுத்துக்காட்டுகள் மட்டும். உள்ளூர் உதாரணங்கள் இருந்தால் முதலில் வரும். விதைப்பு நேரம், வடிகால் மற்றும் நீர் வசதியை உறுதி செய்யவும்.',
       'ఇవి ఉదాహరణలు మాత్రమే. అందుబాటులో ఉంటే ప్రాంతీయ పంటలు మొదట కనిపిస్తాయి. విత్తే సమయం, నీటి పారుదల, లభ్యత నిర్ధారించండి.',
       'सिर्फ़ उदाहरण। उपलब्ध होने पर क्षेत्रीय उदाहरण पहले हैं। बुवाई से पहले स्थानीय समय, जल निकासी और पानी की उपलब्धता जाँचें।')}</small>
-    <div className="trade-fields">{matches.map(crop =>
-      <Link className="trade-panel trade-stack" key={crop.id} to={`/crops?q=${crop.name}`}>
+    <div id="planner-matches">{(expanded ? matches : matches.slice(0, 3)).map(crop =>
+      <Link key={crop.id} to={`/crops?q=${crop.name}`}>
         <strong>{t(crop.name, ...crop.names)} →</strong>
-        {crop.season} · {crop.soilType.filter(name => name !== 'All types').map(name => soilName(name, t)).join(', ')}
+        <span>{crop.season} · {crop.soilType.filter(name => name !== 'All types').map(name => soilName(name, t)).join(', ')}</span>
         <small>{local(crop) ? locationLabel(area.district, t) : regional(crop) ? locationLabel(area.state, t) :
           t('General example','பொது உதாரணம்','సాధారణ ఉదాహరణ','सामान्य उदाहरण')}</small>
       </Link>)}</div>
+    {matches.length > 3 && <button className="trade-button" aria-controls="planner-matches" aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}>
+      {expanded ? t('Show fewer crops','குறைவாகக் காட்டு','తక్కువ చూపించు','कम फ़सलें दिखाएँ')
+        : `${t('Show all crops','அனைத்து பயிர்கள்','అన్ని పంటలు','सभी फ़सलें')} (${matches.length})`}
+    </button>}
     {!matches.length && <div role="status" className="trade-stack">
       {t('No exact guide match. This does not rule out local varieties.', 'பொருத்தம் இல்லை. உள்ளூர் ரகங்கள் இருக்கலாம்.',
         'సరిపోలిన ఉదాహరణ లేదు. స్థానిక రకాలు ఉండవచ్చు.', 'सटीक उदाहरण नहीं मिला। स्थानीय किस्में संभव हैं।')}
@@ -151,7 +157,7 @@ function SchemeMatch() {
 }
 
 export default function Planner() {
-  return <div className="trade trade-stack">
+  return <div className="trade trade-stack farm-planner">
     <CropMatch />
     <FieldWeather />
     <SoilReport />

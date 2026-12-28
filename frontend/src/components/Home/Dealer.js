@@ -94,10 +94,10 @@ export function DealerProducts({ crop, setCrop, stock }) {
       <h2>{t('Local dealers','உள்ளூர் விற்பனையாளர்கள்','స్థానిక డీలర్లు','स्थानीय विक्रेता')}</h2>
       <Link to="/dealer">{t('Dealer portal','விற்பனையாளர் பகுதி','డీలర్ విభాగం','विक्रेता पैनल')}</Link>
     </div>
-    {stock !== undefined ? <p>{t('Check your delivery PIN for this shared product.',
+    {stock !== undefined && <p>{t('Check your delivery PIN for this shared product.',
       'பகிர்ந்த பொருளுக்கு உங்கள் அஞ்சல் குறியீட்டைச் சரிபார்க்கவும்.',
       'ఈ ఉత్పత్తికి మీ డెలివరీ పిన్ తనిఖీ చేయండి.',
-      'इस उत्पाद के लिए अपना डिलीवरी पिन जाँचें।')}</p> : <CropPicker value={crop} onChange={setCrop} />}
+      'इस उत्पाद के लिए अपना डिलीवरी पिन जाँचें।')}</p>}
     {crop && <small>{t('Enter your PIN to see dealer-reported label matches. Check the actual label before use.',
       'விற்பனையாளர் குறிப்பிட்ட பயிர்களைக் காண அஞ்சல் குறியீட்டை உள்ளிடவும். பயன்படுத்தும் முன் லேபிளைப் பார்க்கவும்.',
       'డీలర్ తెలిపిన పంటలకు పిన్ ఇవ్వండి. వాడే ముందు లేబుల్ చూడండి.',
@@ -113,6 +113,7 @@ export function DealerProducts({ crop, setCrop, stock }) {
       </label>
       <button className="trade-button trade-primary">{t('Check stock','இருப்பைப் பார்க்க','స్టాక్ చూడండి','स्टॉक देखें')}</button>
     </form>
+    {stock === undefined && <CropPicker value={crop} onChange={setCrop} />}
     {pin && input === pin && <Results result={result}>{rows => {
       if (stock !== undefined) {
         const item = rows.find(row => String(row.id) === stock)

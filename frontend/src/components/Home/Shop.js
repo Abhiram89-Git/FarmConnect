@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { ArrowLeft, Heart, Leaf, ShieldCheck, ShoppingCart, Trash2 } from 'lucide-react'
 import { api, useFarm, VoiceSearch } from '../../Farm'
 import { placeName } from '../../placeNames'
-import { Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
+import { BrowseFilters, Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
 import './shop.css'
 import ShareOffer from '../ShareOffer'
 import { CropPicture, cropNames } from '../MarketPlace/CropPicker'
@@ -153,8 +153,9 @@ function InputReferences({ crop }) {
   }
   const matches = references.filter(([, , crops]) => !crop || crops.includes(crop))
   if (!matches.length) return null
-  return <section className="trade-stack" aria-labelledby="input-references">
-    <h2 id="input-references">{t('Crop input guide','பயிர் இடுபொருள் கையேடு','పంట ఉత్పాదకాల గైడ్','कृषि सामग्री गाइड')} · TNAU</h2>
+  return <details key={crop} open={Boolean(crop)} className="input-guide">
+    <summary id="input-references">{t('Crop input guide','பயிர் இடுபொருள் கையேடு','పంట ఉత్పాదకాల గైడ్','कृषि सामग्री गाइड')} · TNAU</summary>
+    <div className="trade-stack">
     <small>{t('Illustrated references, not dealer offers or recommendations. Check the current approved label and ask a local agronomist before use.',
       'விளக்கப் படங்கள் மட்டுமே. விற்பனை அல்லது பரிந்துரை அல்ல. பயன்படுத்துமுன் அங்கீகரிக்கப்பட்ட லேபிளையும் வேளாண் நிபுணரையும் சரிபார்க்கவும்.',
       'ఇవి సూచన చిత్రాలు మాత్రమే, అమ్మకాలు లేదా సిఫార్సులు కావు. ప్రస్తుత లేబుల్ చూసి స్థానిక వ్యవసాయ నిపుణుడిని సంప్రదించండి.',
@@ -172,7 +173,8 @@ function InputReferences({ crop }) {
         <span>{crops.map(id => names[id]).join(' · ')}</span>
       </article>)}
     </div>
-  </section>
+    </div>
+  </details>
 }
 
 function description(product, t) {
@@ -389,7 +391,7 @@ function Shop({ cart, owner }) {
     <DealerProducts stock={params.get('stock')} />
   </div>
   return <div className="trade trade-stack shop">
-    <div className="trade-row">
+    <div className="trade-row shop-heading">
       <h1>{t('Fertilizers & pesticides','உரங்கள் மற்றும் பூச்சிக்கொல்லிகள்','ఎరువులు, పురుగుమందులు','खाद और कीटनाशक')}</h1>
       {!crop && <a className="trade-button" href="#demo-shop">{demoShop} ↓</a>}
       {cartLink}
@@ -416,6 +418,7 @@ function Shop({ cart, owner }) {
         <Heart size={17} />{favourites} ({available.filter(p => saved.includes(p.id)).length})
       </button>
     </div>
+    <BrowseFilters active={[currentShop, priceOrder, budget]}>
     <div className="trade-row product-filters">
       <select className="trade-button" aria-label={t('Shop','கடை','షాప్','दुकान')} value={currentShop} onChange={e => setShop(e.target.value)}>
         <option value="">{t('All shops','எல்லா கடைகளும்','అన్ని దుకాణాలు','सभी दुकानें')}</option>
@@ -430,6 +433,7 @@ function Shop({ cart, owner }) {
         <input type="number" min="0" inputMode="numeric" value={budget} onChange={e => setBudget(e.target.value)} />
       </label>
     </div>
+    </BrowseFilters>
     <div className="trade-row">
       {products.rows && <strong aria-live="polite">{t('Matching products','பொருத்தமான பொருட்கள்','సరిపోలే ఉత్పత్తులు','मिलते उत्पाद')}: {matches.length}</strong>}
       {(search || savedOnly || currentShop || category !== 'all' || budget || priceOrder) &&

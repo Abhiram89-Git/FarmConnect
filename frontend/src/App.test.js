@@ -514,6 +514,9 @@ test('district detection stays local until confirmation and empty district price
   fireEvent.click(suggestion);
   expect(await screen.findByText(/Showing saved prices from other districts/)).toBeVisible();
   expect(screen.getByText('Town · Hyderabad')).toBeVisible();
+  const services = screen.getByText(/Local farm services/);
+  expect(services.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(services);
   expect(screen.getByRole('link', { name: /Soil testing/ })).toHaveAttribute('href', 'https://nizamabad.telangana.gov.in/departments/agriculture/');
   expect(decodeURIComponent(screen.getByRole('link', { name: /Farm supply shops/ }).href)).toContain('Nizamabad, Telangana, India');
   expect(global.fetch.mock.calls.some(([url]) => url.includes('latitude') || url.startsWith('/api/prices'))).toBe(false);
@@ -931,8 +934,11 @@ test('PIN search keeps dealer contact separate from the demo cart', async () => 
   expect(screen.getByText('Licence manually reviewed')).toBeInTheDocument();
   expect(screen.queryByText(/Buy now/)).not.toBeInTheDocument();
   expect(screen.getByText('Matching products: 1 · PIN 507001')).toBeInTheDocument();
+  fireEvent.click(screen.getByText(/Crop input guide/));
   expect(screen.getByRole('group', { name: /Crop input guide/ })).toHaveAttribute('tabindex', '0');
+  fireEvent.click(screen.getByText(/Crop input guide/));
   fireEvent.click(screen.getByRole('button', { name: 'Chilli' }));
+  expect(screen.getByText(/Crop input guide/).closest('details')).toHaveAttribute('open');
   expect(screen.getByRole('group', { name: /Crop input guide/ })).not.toHaveAttribute('tabindex');
   expect(screen.getByRole('img', { name: 'Spinetoram 11.7% SC' })).toBeInTheDocument();
   expect(screen.queryByText('TNAU Cotton Plus')).toBeNull();
@@ -1377,6 +1383,7 @@ test('pack price sorting respects the selected shop and restores catalogue order
     throw new Error(url);
   });
   render(<App />);
+  fireEvent.click(await screen.findByText('Sort & filter'));
   await screen.findByRole('option', { name: 'Demo' });
   fireEvent.change(screen.getByLabelText('Shop'), { target: { value: 'Demo' } });
   const sort = screen.getByLabelText('Sort by');
@@ -1389,9 +1396,11 @@ test('pack price sorting respects the selected shop and restores catalogue order
   expect(names()).toEqual(['Pack 180', 'Pack 90', 'Pack 210']);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '5kg demo' } });
   fireEvent.change(screen.getByLabelText(/Max pack price/), { target: { value: '90' } });
+  fireEvent.click(screen.getByText('Sort & filter (2)'));
   expect(names()).toEqual(['Pack 90']);
   expect(screen.getByText('₹18 / kg')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+  expect(screen.getByText('Sort & filter')).toBeVisible();
   expect(names()).toHaveLength(4);
 });
 
@@ -1553,6 +1562,7 @@ test('tool and rate filters narrow service counts and prices together', async ()
   });
   render(<App />);
   await screen.findByText('Matching services: 3');
+  fireEvent.click(screen.getByText('Sort & filter'));
   fireEvent.click(screen.getByLabelText('With uploaded photos'));
   expect(screen.getByText('Matching services: 1')).toBeVisible();
   expect(screen.queryByText('Hourly tractor')).toBeNull();
@@ -1880,6 +1890,7 @@ test('market profiles link only the same owner’s matching listings and prices 
   });
   render(<App />);
   await screen.findByText('Big onions');
+  fireEvent.click(screen.getByText('Sort & filter'));
   fireEvent.change(screen.getByLabelText('Sort listings'), { target: { value: 'asc' } });
   const cards = screen.getAllByRole('article');
   expect(cards.map(card => within(card).getByRole('heading').textContent)).toEqual(['Onion bag', 'Small onions', 'Big onions']);

@@ -136,9 +136,10 @@ export default function LocalServices() {
     ['farm equipment rental', t('Machinery rental','இயந்திர வாடகை','యంత్రాల అద్దె','यंत्र किराया')],
     ['agriculture department office', t('Agriculture offices','வேளாண் அலுவலகங்கள்','వ్యవసాయ కార్యాలయాలు','कृषि कार्यालय')]
   ]
-  return <section className="trade trade-panel trade-stack local-services">
-    <h2><MapPin size={21} /> {t('Local farm services','உள்ளூர் வேளாண் சேவைகள்','స్థానిక వ్యవసాయ సేవలు','स्थानीय कृषि सेवाएँ')}
-      {district && ` · ${placeName(district, t)}`}</h2>
+  return <details className="trade trade-panel local-services">
+    <summary><MapPin size={21} /> {t('Local farm services','உள்ளூர் வேளாண் சேவைகள்','స్థానిక వ్యవసాయ సేవలు','स्थानीय कृषि सेवाएँ')}
+      {district && ` · ${placeName(district, t)}`}</summary>
+    <div className="trade-stack">
     {district ? <>
       <small>{t('Search Google Maps by district. Check licences, prices and availability directly.',
         'மாவட்டம் மூலம் Google Maps இல் தேடுங்கள். உரிமம், விலை, இருப்பை நேரடியாகச் சரிபார்க்கவும்.',
@@ -152,5 +153,6 @@ export default function LocalServices() {
       'మార్కెట్లు, దుకాణాలు, పరికరాల కోసం పైన జిల్లా ఎంచుకోండి.',
       'मंडी, दुकानें और यंत्र खोजने के लिए ऊपर ज़िला चुनें।')}</p>}
     <div className="trade-row"><DistrictResources state={state} district={district} t={t} /><MachineryLink /></div>
-  </section>
+    </div>
+  </details>
 }

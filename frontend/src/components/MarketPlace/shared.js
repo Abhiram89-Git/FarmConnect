@@ -3,6 +3,15 @@ import { Phone } from 'lucide-react'
 import { api, useFarm } from '../../Farm'
 import { actionError } from '../../actionErrors'
 
+export function BrowseFilters({ active, children }) {
+  const { t } = useFarm()
+  const count = active.filter(Boolean).length
+  return <details className="browse-filters">
+    <summary>{t('Sort & filter','வரிசை மற்றும் வடிகட்டி','క్రమం, ఫిల్టర్లు','क्रम और फ़िल्टर')}{count > 0 && ` (${count})`}</summary>
+    {children}
+  </details>
+}
+
 export function useResults(path, revision, delay = 0) {
   const [result, setResult] = useState({})
   const [attempt, setAttempt] = useState(0)

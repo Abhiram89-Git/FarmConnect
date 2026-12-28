@@ -6,7 +6,13 @@
 }
 
 .shop .search-bar { align-items: center; }
-.shop #demo-shop { scroll-margin-top: 48px; }
+.shop-heading { justify-content: space-between; }
+@media (max-width: 640px) {
+  .shop .shop-heading h1 { flex-basis: 100%; }
+}
+.shop #demo-shop { scroll-margin-top: 48px; border-top: 2px solid var(--harvest); padding-top: 16px; }
+.shop .input-guide { border-block-start: 1px solid var(--line); }
+.shop .input-guide > div { padding-top: 8px; }
 .product-filters select { flex: 1 1 170px; min-width: 0; max-width: 100%; }
 .shop-controls .product-filters { align-items: flex-end; }
 .product-filters label { flex: 1 1 180px; min-width: 0; }
@@ -20,7 +26,12 @@
   color: var(--green);
 }
 .shop .unit-price { display: block; margin-top: 3px; color: var(--muted); font-size: .88rem; }
-.trade .dealer-pin { align-items: flex-end; }
+.trade .dealer-pin {
+  align-items: flex-end;
+  background: var(--surface-soft);
+  padding: 12px;
+  border-radius: 16px;
+}
 .dealer-reviewed {
   display: inline-flex;
   align-items: center;

@@ -129,10 +129,10 @@ export default function Home({ guides, cart, location }) {
       <div className="farm-updates"><Weather key={`${area.state}:${area.district}`} /></div>
     </div>
     <MarketHighlights />
-    <Link className="feature-btn" to="/planner"><Sprout aria-hidden="true" />{guides['/planner']}<ArrowRight className="feature-action" aria-hidden="true" /></Link>
     <LocalServices />
     <h2 className="guide-heading">{t('Farm guides & services','வேளாண் வழிகாட்டிகள் மற்றும் சேவைகள்','వ్యవసాయ మార్గదర్శకాలు, సేవలు','खेती की जानकारी और सेवाएँ')}</h2>
     <div className="feature-buttons">
+      <Link className="feature-btn" to="/planner"><Sprout aria-hidden="true" />{guides['/planner']}<ArrowRight className="feature-action" aria-hidden="true" /></Link>
       <Link className="feature-btn" to="/crops"><Wheat aria-hidden="true" />{guides['/crops']}<ArrowRight className="feature-action" aria-hidden="true" /></Link>
       <Link className="feature-btn" to="/plants"><Leaf aria-hidden="true" />{guides['/plants']}<ArrowRight className="feature-action" aria-hidden="true" /></Link>
       {tools.map(([id, Icon, label]) => <button key={id} className="feature-btn"

@@ -45,6 +45,10 @@ can sign in to test accounts. Local mode refuses production startup.
    select a crop and preview a photo. Analysis requires explicit consent and submission.
    Home shows district-available demo supplies using this browser's shopping
    preferences. Select **Home → Shop** (`/fertilizers`) to browse the full catalogue.
+   Enter a delivery PIN first for dealer stock. Expand **Crop input guide** for
+   educational examples, or choose a crop to open matching references automatically.
+   **Sort & filter** in the demo shop, Market and Tools shows the number of
+   active options inside it, even when closed.
    Open a product for details or tap the heart to save it.
    Add a pack on the product page and adjust the quantity to see that
    product's subtotal. View cart shows the total for all products.
@@ -210,6 +214,8 @@ After deployment, verify ownership in Google Search Console and submit
 or guaranteed. `noindex` is not an access control.
 
 ## District discovery and agricultural sources
+
+Expand **Local farm services** on Home for nearby searches and official links.
 
 On Home, **Find nearby districts** requests location only after a tap. It
 compares coordinates locally with approximate reference towns, showing up to

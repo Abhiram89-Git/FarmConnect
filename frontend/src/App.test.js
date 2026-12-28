@@ -885,6 +885,30 @@ test('dealer dashboard advances confirmed orders and removes cancellation after 
   expect(screen.queryByText('Cancel order')).not.toBeInTheDocument();
 });
 
+test('shared dealer products require a recipient PIN and do not substitute unrelated stock', async () => {
+  window.history.replaceState({}, '', '/fertilizers?stock=3');
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/session') return json({ user: null, mode: 'local' });
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/products') return json([]);
+    if (url === '/api/dealer-products?pin=507001') return json([{ id: 2, name: 'Other' }]);
+    if (url === '/api/dealer-products?pin=507002') return json([
+      { id: 3, dealerId: 7, name: 'Compost', pack: '5 kg', shop: 'Dealer A', kind: 'fertilizer', price: 180, quantity: 5, updatedAt: Date.now() }
+    ]);
+    throw new Error(url);
+  });
+  render(<App />);
+  const pin = await screen.findByLabelText('Delivery PIN code');
+  expect(pin).toHaveValue('');
+  fireEvent.change(pin, { target: { value: '507001' } });
+  fireEvent.click(screen.getByText('Check stock'));
+  expect(await screen.findByText(/Shared product unavailable/)).toBeVisible();
+  fireEvent.change(pin, { target: { value: '507002' } });
+  fireEvent.click(screen.getByText('Check stock'));
+  expect(await screen.findByText('Compost · 5 kg')).toBeVisible();
+  expect(screen.getByText('Sign in to contact dealer')).toHaveAttribute('href', '/account?next=fertilizers&stock=3');
+});
+
 test('PIN search keeps dealer contact separate from the demo cart', async () => {
   window.history.replaceState({}, '', '/fertilizers');
   global.fetch.mockImplementation(async url => {
@@ -1826,6 +1850,31 @@ test('market profiles link only the same owner’s matching listings and prices 
   expect(await within(cards[0]).findByRole('link', { name: /Big onions/ })).toHaveAttribute('href', '#offer-3');
   expect(within(cards[0]).queryByRole('link', { name: /Small onions/ })).toBeNull();
   expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/contact'))).toBe(false);
+});
+
+test('sharing a crop opens its exact public listing without inheriting filters or requesting contacts', async () => {
+  window.history.replaceState({}, '', '/marketplace?offer=42&q=unrelated');
+  const getContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  global.fetch.mockImplementation(async url => {
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/session') return json({ mode: 'local', user: null });
+    if (url === '/api/listings?kind=crop&id=42') return json([
+      { id: 42, kind: 'crop', title: 'Rice & grain', ownerId: 1, district: 'Salem', state: 'Tamil Nadu', quantity: '25', price: 32, unit: 'kg' }
+    ]);
+    throw new Error(url);
+  });
+  try {
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
+    const whatsapp = new URL(screen.getByText(/WhatsApp/).href);
+    expect(whatsapp.origin).toBe('https://wa.me');
+    expect(whatsapp.searchParams.get('text')).toBe(`FarmConnect · Rice & grain\n${window.location.origin}/marketplace?offer=42`);
+    expect(screen.getByText('Sign in to contact seller')).toHaveAttribute('href', '/account?next=marketplace&offer=42');
+    expect(await screen.findByText('Download QR code')).toBeVisible();
+    expect(global.fetch.mock.calls.some(([url]) => url.includes('/contact'))).toBe(false);
+  } finally {
+    getContext.mockRestore();
+  }
 });
 
 test('marketplace uses stored listings and exposes seller contact on request', async () => {

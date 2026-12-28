@@ -181,6 +181,20 @@ deadlines and local participation on the official site.
 
 ## Search and sharing
 
+Use **Share** on a crop or equipment listing, a dealer product, or a demo
+product detail page. Copy its link, download a QR code as a PNG, or open
+WhatsApp with the item title and link ready for review. Sending is manual.
+QR generation runs locally. Links use the current site origin; use the
+production site for printed codes. No contact record, search filters or
+delivery PIN is attached.
+
+`/marketplace?offer=ID` and `/tools?offer=ID` look up a single public
+listing by kind and ID, independent of district filters. Removed or hidden
+listings are unavailable. `/fertilizers?stock=ID` checks availability at
+the recipient's PIN. `/fertilizers?product=ID` is a separate demo catalogue
+link subject to district availability. Deploy the API and frontend together;
+no database migration or WhatsApp API key is required.
+
 `npm run build` in `frontend` runs `postbuild.js` to generate public page
 metadata, the sitemap and a `noindex` fallback for non-public routes. Vercel
 serves these HTML files before React runs, including for social crawlers.

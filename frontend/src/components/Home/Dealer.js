@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
+import ShareOffer from '../ShareOffer'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Moderation, ProductReviews } from './ProductReviews'
 import { AdminOrders, BuyNow, DealerOrders } from './DealerOrders'
@@ -36,13 +37,14 @@ function DealerCard({ item, pin, profile = false }) {
     <small>{category(item.kind, t)}</small>
     {!!item.hasPhoto && <img className="dealer-photo" loading="lazy" alt={item.name} src={`/api/dealer-products/${item.id}/photo?pin=${pin}`} />}
     <h3>{item.name} · {item.pack}</h3>
+    <ShareOffer path={`/fertilizers?stock=${item.id}`} title={`${item.name} · ${item.pack}`} />
     <small>{item.crops?.length
       ? `${t('Label crops reported by dealer','விற்பனையாளர் தெரிவித்த லேபிள் பயிர்கள்','డీలర్ తెలిపిన లేబుల్ పంటలు','विक्रेता द्वारा बताई गई लेबल की फसलें')}: ${item.crops.map(id => cropNames(t)[id]).join(', ')}`
       : t('Crops not specified','பயிர்கள் குறிப்பிடப்படவில்லை','పంటలు పేర్కొనలేదు','फसलें निर्दिष्ट नहीं हैं')}</small>
     <strong>{rupees(item.price, lang)} · {t('In stock','இருப்பு','స్టాక్','उपलब्ध')}: {item.quantity}</strong>
     <small>{t('Updated','புதுப்பித்தது','నవీకరణ','अपडेट')}: {new Date(item.updatedAt).toLocaleDateString(`${lang}-IN`)}</small>
     {user && item.checkoutEnabled && (user.phone === null ? <PhoneRequired /> : <BuyNow key={`${pin}:${item.id}`} item={item} pin={pin} />)}
-    {!user ? <Link to="/account?next=fertilizers">{t('Sign in to contact dealer','தொடர்பு கொள்ள உள்நுழைக','సంప్రదించడానికి లాగిన్ అవ్వండి','संपर्क के लिए लॉग इन करें')}</Link>
+    {!user ? <Link to={`/account?next=fertilizers&stock=${item.id}`}>{t('Sign in to contact dealer','தொடர்பு கொள்ள உள்நுழைக','సంప్రదించడానికి లాగిన్ అవ్వండి','संपर्क के लिए लॉग इन करें')}</Link>
       : phone ? <Call phone={phone} name={item.shop} />
       : <button className="trade-button trade-primary" disabled={busy} onClick={() => run(async () => {
         const contact = await api(`/dealer-products/${item.id}/contact?pin=${pin}`)
@@ -73,7 +75,7 @@ export function DealerProfile() {
   </div>
 }
 
-export function DealerProducts({ crop, setCrop }) {
+export function DealerProducts({ crop, setCrop, stock }) {
   const { t, user } = useFarm()
   const [pin, setPin] = useState(() => sessionStorage.getItem('dealerPin') || '')
   const [input, setInput] = useState(pin)
@@ -85,7 +87,10 @@ export function DealerProducts({ crop, setCrop }) {
       <h2>{t('Local dealers','உள்ளூர் விற்பனையாளர்கள்','స్థానిక డీలర్లు','स्थानीय विक्रेता')}</h2>
       <Link to="/dealer">{t('Dealer portal','விற்பனையாளர் பகுதி','డీలర్ విభాగం','विक्रेता पैनल')}</Link>
     </div>
-    <CropPicker value={crop} onChange={setCrop} />
+    {stock !== undefined ? <p>{t('Check your delivery PIN for this shared product.',
+      'பகிர்ந்த பொருளுக்கு உங்கள் அஞ்சல் குறியீட்டைச் சரிபார்க்கவும்.',
+      'ఈ ఉత్పత్తికి మీ డెలివరీ పిన్ తనిఖీ చేయండి.',
+      'इस उत्पाद के लिए अपना डिलीवरी पिन जाँचें।')}</p> : <CropPicker value={crop} onChange={setCrop} />}
     {crop && <small>{t('Enter your PIN to see dealer-reported label matches. Check the actual label before use.',
       'விற்பனையாளர் குறிப்பிட்ட பயிர்களைக் காண அஞ்சல் குறியீட்டை உள்ளிடவும். பயன்படுத்தும் முன் லேபிளைப் பார்க்கவும்.',
       'డీలర్ తెలిపిన పంటలకు పిన్ ఇవ్వండి. వాడే ముందు లేబుల్ చూడండి.',
@@ -101,7 +106,16 @@ export function DealerProducts({ crop, setCrop }) {
       </label>
       <button className="trade-button trade-primary">{t('Check stock','இருப்பைப் பார்க்க','స్టాక్ చూడండి','स्टॉक देखें')}</button>
     </form>
-    {pin && input === pin && <Results result={result}>{rows => rows.length ? <>
+    {pin && input === pin && <Results result={result}>{rows => {
+      if (stock !== undefined) {
+        const item = rows.find(row => String(row.id) === stock)
+        return item ? <DealerCard key={`${user?.id}:${item.id}:${pin}`} item={item} pin={pin} /> :
+          <p role="status">{t('Shared product unavailable for this PIN. Try another PIN or browse all products.',
+            'இந்த அஞ்சல் குறியீட்டில் பொருள் இல்லை. வேறு குறியீடு அல்லது அனைத்து பொருட்களையும் பார்க்கவும்.',
+            'ఈ పిన్‌కు ఉత్పత్తి లేదు. మరో పిన్ లేదా అన్ని ఉత్పత్తులు చూడండి.',
+            'इस पिन पर उत्पाद उपलब्ध नहीं है। दूसरा पिन आज़माएँ या सभी उत्पाद देखें।')}</p>
+      }
+      return rows.length ? <>
       {matches.length > 0 && <strong role="status">{t('Matching products','பொருத்தமான பொருட்கள்','సరిపోలే ఉత్పత్తులు','मिलते उत्पाद')}: {matches.length} · PIN {pin}</strong>}
       {matches.length > 0 && !matches.some(item => item.checkoutEnabled) && <p>{t('Contact the dealer directly to confirm availability and delivery. No online orders.',
         'இருப்பு மற்றும் விநியோகத்தை விற்பனையாளரிடம் உறுதி செய்யவும். இணைய ஆர்டர் இல்லை.',
@@ -115,7 +129,7 @@ export function DealerProducts({ crop, setCrop }) {
     </> : <div className="trade-empty trade-stack">
       <p role="status">{t('No approved dealer stock for this PIN code.', 'இந்த அஞ்சல் குறியீட்டில் இருப்பு இல்லை.', 'ఈ పిన్ కోడ్‌లో ఆమోదించిన డీలర్ స్టాక్ లేదు.', 'इस पिन कोड में अनुमोदित विक्रेता का स्टॉक नहीं है।')}</p>
       <Link to="/plants">{t('Explore seeds and supplies','விதைகள் மற்றும் பொருட்களைப் பார்க்க','విత్తనాలు, సామగ్రి చూడండి','बीज और सामान देखें')} →</Link>
-    </div>}</Results>}
+    </div>}}</Results>}
   </section>
 }
 

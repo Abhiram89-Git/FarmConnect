@@ -5,6 +5,7 @@ import { api, useFarm, VoiceSearch } from '../../Farm'
 import { placeName } from '../../placeNames'
 import { Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
 import './shop.css'
+import ShareOffer from '../ShareOffer'
 import { CropPicture, cropNames } from '../MarketPlace/CropPicker'
 
 const DealerProducts = lazy(() => import('./Dealer').then(m => ({ default: m.DealerProducts })))
@@ -362,6 +363,7 @@ function Shop({ cart, owner }) {
         <div className="trade-stack">
           <div className="trade-row product-meta"><strong>{selected.shop} · {categories(t)[selected.kind]}</strong>{heart(selected)}</div>
           <h1>{t(...selected.name)}</h1>
+          <ShareOffer path={`/fertilizers?product=${selected.id}`} title={`${t('Demo','மாதிரி','నమూనా','डेमो')} · ${t(...selected.name)} · ${selected.pack}`} />
           <strong className="pack-stock">{area.district
             ? `${t('In stock','இருப்பில் உள்ளது','నిల్వ ఉంది','उपलब्ध')} · ${placeName(area.district, t)}`
             : t('Choose district','மாவட்டம் தேர்வு','జిల్లా ఎంచుకోండి','ज़िला चुनें')}</strong>
@@ -381,6 +383,10 @@ function Shop({ cart, owner }) {
       </article>
       {recommendations}
     </> : <p role="status">{t('Product unavailable here.', 'இங்கு பொருள் கிடைக்கவில்லை.', 'ఇక్కడ ఉత్పత్తి అందుబాటులో లేదు.', 'यहाँ उत्पाद उपलब्ध नहीं है।')}</p>}</Results>
+  </div>
+  if (params.has('stock')) return <div className="trade trade-stack shop">
+    <Link to="/fertilizers">← {t('All products','அனைத்து பொருட்கள்','అన్ని ఉత్పత్తులు','सभी उत्पाद')}</Link>
+    <DealerProducts stock={params.get('stock')} />
   </div>
   return <div className="trade trade-stack shop">
     <div className="trade-row">

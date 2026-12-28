@@ -6,6 +6,7 @@ import { placeName } from '../../placeNames'
 import { Call, Failure, Results, rupees, useAction, useResults } from './shared'
 import { Prices } from '../Home/Services'
 import { MachineryLink } from '../Home/LocalServices'
+import ShareOffer from '../ShareOffer'
 import MachineImage from '../Tools/MachineImage'
 import compressPhoto from '../../compressPhoto'
 import { cropNames, CropPicture, CropPicker } from './CropPicker'
@@ -210,7 +211,8 @@ function Listing({ item, onRemoved, renderBooking, machines, offers }) {
       {crop && <span>{item.quantity} {unit}</span>}
       {!crop && <span>{t('Operator included','இயக்குநர் உட்பட','ఆపరేటర్‌తో సహా','चालक सहित')}</span>}
     </div>
-    {!user ? <Link className="trade-button" to={crop ? '/account?next=marketplace' : '/account?next=tools'}>
+    <ShareOffer path={`${crop ? '/marketplace' : '/tools'}?offer=${item.id}`} title={item.title} />
+    {!user ? <Link className="trade-button" to={`/account?next=${crop ? 'marketplace' : 'tools'}&offer=${item.id}`}>
       {crop ? t('Sign in to contact seller', 'விற்பனையாளரைத் தொடர்புகொள்ள உள்நுழைக', 'విక్రేతను సంప్రదించడానికి లాగిన్ అవ్వండి', 'विक्रेता से संपर्क करने के लिए लॉग इन करें')
         : t('Sign in to book', 'முன்பதிவு செய்ய உள்நுழைக', 'బుక్ చేయడానికి లాగిన్ అవ్వండి', 'बुक करने के लिए लॉग इन करें')}
     </Link> : item.ownerId === user.id ?
@@ -294,7 +296,10 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
   const [revision, setRevision] = useState(0)
   const [notice, setNotice] = useState('')
   const params = new URLSearchParams({ kind, q: query.trim(), state: state.trim(), district: district.trim() })
-  const result = useResults(`/listings?${params}`, revision, 250)
+  const offer = search.get('offer')
+  const validOffer = /^[1-9]\d*$/.test(offer) && Number.isSafeInteger(Number(offer))
+  const result = useResults(offer === null ? `/listings?${params}` :
+    validOffer ? `/listings?kind=${kind}&id=${offer}` : null, revision, offer === null ? 250 : 0)
   const [tool, setTool] = useState('')
   const [unit, setUnit] = useState('')
   const [selectedCrop, setSelectedCrop] = useState('')
@@ -330,6 +335,20 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
   function reload(message) {
     setNotice(message)
     setRevision(value => value + 1)
+  }
+  if (offer !== null) {
+    const unavailable = <p role="status">{t('This listing is no longer available. Browse current offers instead.',
+      'இந்தப் பதிவு இப்போது இல்லை. தற்போதைய பதிவுகளைப் பார்க்கவும்.',
+      'ఈ ప్రకటన అందుబాటులో లేదు. ప్రస్తుత ప్రకటనలు చూడండి.',
+      'यह विज्ञापन उपलब्ध नहीं है। मौजूदा ऑफ़र देखें।')}</p>
+    return <section className="trade-stack">
+      <Link className="trade-button" to={crop ? '/marketplace' : '/tools'}>← {t('Browse all offers','எல்லா பதிவுகளும்','అన్ని ప్రకటనలు','सभी ऑफ़र देखें')}</Link>
+      {!validOffer ? unavailable : <Results result={result}>{rows => {
+        const item = rows.find(row => String(row.id) === offer && row.kind === kind)
+        return item ? <div className="trade-grid"><Listing key={item.id} item={item} offers={[item]} machines={machines}
+          renderBooking={renderBooking} onRemoved={() => { reload('removed'); onRemoved?.() }} /></div> : unavailable
+      }}</Results>}
+    </section>
   }
   return <section className="trade-stack">
     <div className="trade-row">
@@ -448,12 +467,13 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
 export default function MarketPlace() {
   const { user, area } = useFarm()
   const { hash } = useLocation()
+  const [params] = useSearchParams()
   useEffect(() => {
     if (hash === '#mandi-title') document.getElementById('mandi-title')?.scrollIntoView()
   }, [hash])
   const key = `${user?.id}:${area.state}:${area.district}`
   return <div className="trade trade-stack">
     <Listings key={key} kind="crop" />
-    <div className="farm-home"><Prices key={key} /></div>
+    {!params.has('offer') && <div className="farm-home"><Prices key={key} /></div>}
   </div>
 }

@@ -68,7 +68,11 @@ module.exports = function registerMarket(app, db, requireUser) {
       GROUP BY title, kind ORDER BY ${position}(lower(title), lower(?)), lower(title) LIMIT 5`).all(query, state, district, query));
   });
   app.get('/api/listings', async (req, res) => {
-    const { kind, q, state, district } = req.query;
+    const { kind, q, state, district, id } = req.query;
+    if (id !== undefined) {
+      if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) fail(400, 'Invalid listing ID.');
+      return res.json(await db.prepare(`${listing} AND l.kind=?`).all(Number(id), kindOf(kind)));
+    }
     const rows = await db.prepare(`${listingQuery} AND l.kind=?
       AND ${position}(lower(l.title || ' ' || l.description || ' ' || u.name || ' ' || l.district || ' ' || l.state),lower(?))>0
       AND ${position}(lower(l.state),lower(?))>0 AND ${position}(lower(l.district),lower(?))>0 ORDER BY l.id DESC`)

@@ -1063,6 +1063,10 @@ test('public search filters by location, hides phones and respects ownership', a
   const rows = await client()(search);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].phone, undefined);
+  const shared = `/listings?kind=crop&id=${id}`;
+  assert.deepEqual(await client()(shared), rows);
+  assert.deepEqual(await client()(`/listings?kind=equipment&id=${id}`), []);
+  await client()('/listings?kind=crop&id=invalid', 'GET', undefined, 400);
   assert.deepEqual(await client()('/suggestions?q=TOM'), [{ title: item.title, kind: 'crop' }]);
   assert.deepEqual(await client()('/suggestions?q=TOM&district=Pune'), []);
   assert.deepEqual(await buyer('/listings?kind=crop&district=Chennai'), []);
@@ -1071,6 +1075,7 @@ test('public search filters by location, hides phones and respects ownership', a
   await buyer(`/listings/${id}`, 'DELETE', undefined, 403);
   await owner(`/listings/${id}`, 'DELETE');
   assert.deepEqual(await buyer(search), []);
+  assert.deepEqual(await client()(shared), []);
   assert.deepEqual(await client()('/suggestions?q=tom'), []);
 });
 

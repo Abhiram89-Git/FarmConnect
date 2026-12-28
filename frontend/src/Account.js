@@ -204,7 +204,11 @@ export default function Account() {
   ];
   const next = params.get('sell') === '1' ? 'seller' : params.get('next');
   const goal = goals.find(([id]) => id === (next || choice));
-  const destination = goal?.[1] || (['cart', 'orders', 'dealer'].includes(next) ? `/${next}` : null);
+  const sharedKey = next === 'fertilizers' ? 'stock' : ['marketplace', 'tools'].includes(next) ? 'offer' : null;
+  const sharedId = sharedKey && params.get(sharedKey);
+  const destination = sharedId && /^[1-9]\d*$/.test(sharedId) && Number.isSafeInteger(Number(sharedId))
+    ? `${goal[1]}?${sharedKey}=${sharedId}`
+    : goal?.[1] || (['cart', 'orders', 'dealer'].includes(next) ? `/${next}` : null);
   const phoneOnly = ['seller', 'operator', 'tools'].includes(goal?.[0]);
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');

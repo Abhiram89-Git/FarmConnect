@@ -1,3 +1,8 @@
+.share-offer { min-width: 0; overflow-wrap: anywhere; }
+.share-offer .trade-panel { margin-top: 8px; padding: 12px; }
+.trade .share-offer canvas { width: min(100%, 224px) !important; height: auto !important; align-self: center; }
+.share-offer a:not(.trade-button) { user-select: all; font-size: .9rem; }
+
 .trade {
   overflow-wrap: anywhere;
   padding: 16px 0;

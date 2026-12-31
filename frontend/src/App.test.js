@@ -1,5 +1,13 @@
 import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
-import App from './App';
+import { useEffect, useState } from 'react';
+import FarmConnect, { createAppRouter } from './App';
+import { api } from './Farm';
+
+function App() {
+  const [router] = useState(createAppRouter);
+  useEffect(() => () => router.dispose(), [router]);
+  return <FarmConnect router={router} />;
+}
 
 jest.mock('firebase/app', () => ({ getApps: () => [], initializeApp: jest.fn() }));
 jest.mock('firebase/auth', () => ({
@@ -48,8 +56,8 @@ afterEach(() => {
   document.body.classList.remove('dark-mode');
 });
 
-test('the offline library switches guides and languages without loading accounts or APIs', () => {
-  window.history.replaceState({}, '', '/offline');
+test.each(['/offline', '/offline/'])('the offline library at %s switches guides and languages without loading accounts or APIs', path => {
+  window.history.replaceState({}, '', path);
   render(<App />);
   expect(screen.getByText(/Sample calendar only/)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Loan calculator' }));
@@ -57,6 +65,236 @@ test('the offline library switches guides and languages without loading accounts
   fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'hi' } });
   expect(screen.getByLabelText('महीने')).toBeVisible();
   expect(global.fetch).not.toHaveBeenCalled();
+});
+
+test('trailing slashes preserve crop headings, search and canonical metadata', async () => {
+  window.history.replaceState({}, '', '/crops/?q=Cotton#guide');
+  render(<App />);
+  expect(await screen.findByRole('heading', { level: 1, name: 'Crop guide' })).toBeVisible();
+  expect(screen.getByRole('searchbox')).toHaveValue('Cotton');
+  expect(document.title).toBe('Indian Crop Guide | FarmConnect');
+  expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://farm-connect-oybh.vercel.app/crops');
+  expect(window.location.search).toBe('?q=Cotton');
+  expect(window.location.hash).toBe('#guide');
+});
+
+test('trailing slashes keep equipment location controls and page title', async () => {
+  window.history.replaceState({}, '', '/tools/');
+  const api = global.fetch;
+  global.fetch = jest.fn(url => url.startsWith('/api/listings?') ? json([]) : api(url));
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: 'Equipment hire' })).toBeVisible();
+  await waitFor(() => expect(screen.getByLabelText('Farm location')).toBeEnabled());
+  expect(document.title).toBe('Farm Equipment and Tractor Hire | FarmConnect');
+});
+
+test('unknown links show a localized recovery page and a working way home', async () => {
+  window.history.replaceState({}, '', '/missing-feature?source=share');
+  localStorage.setItem('farmLanguage', 'hi');
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: 'पेज नहीं मिला' })).toBeVisible();
+  expect(document.title).toBe('पेज नहीं मिला | FarmConnect');
+  expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+  expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+  fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'होम' }));
+  expect(await screen.findByRole('heading', { name: 'आपका खेत, एक ही जगह' })).toBeVisible();
+});
+
+test.each(['invalid-json', 'null', '{"1":"2"}'])('damaged saved cart %s recovers without hiding the application', async saved => {
+  sessionStorage.setItem('farmCart', saved);
+  const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Crop guide' })).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('Saved cart was damaged and has been reset. Your orders are unchanged.');
+    expect(screen.getByRole('link', { name: 'Cart (0)' })).toBeVisible();
+    await waitFor(() => expect(sessionStorage.getItem('farmCart')).toBe('{}'));
+    expect(warning).toHaveBeenCalledWith('Cannot read saved cart', expect.any(Error));
+  } finally {
+    warning.mockRestore();
+  }
+});
+
+test('valid saved quantities remain in the cart when opening another feature', async () => {
+  sessionStorage.setItem('farmCart', '{"1":2,"2":3}');
+  render(<App />);
+  expect(await screen.findByRole('link', { name: 'Cart (5)' })).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(sessionStorage.getItem('farmCart')).toBe('{"1":2,"2":3}');
+});
+
+test('failed account checks stop loading and retry without clearing the saved cart', async () => {
+  window.history.replaceState({}, '', '/fertilizers');
+  sessionStorage.setItem('farmCartUser', '41');
+  sessionStorage.setItem('farmCart', '{"1":2}');
+  let connect;
+  let attempts = 0;
+  global.fetch.mockImplementation(url => {
+    if (url === '/api/session') {
+      if (++attempts === 1) return Promise.reject(new Error('Failed to fetch'));
+      return new Promise(resolve => { connect = resolve; });
+    }
+    if (url === '/api/areas') return json(areas);
+    if (url === '/api/products' || url === '/api/favourites' || url === '/api/recent-purchases' || url === '/api/notifications') return json([]);
+    throw new Error(url);
+  });
+  render(<App />);
+  const failure = await screen.findByRole('alert');
+  expect(failure).toHaveTextContent('Could not connect to your account.');
+  expect(screen.queryByRole('status', { name: 'Loading products' })).not.toBeInTheDocument();
+  expect(sessionStorage.getItem('farmCart')).toBe('{"1":2}');
+  fireEvent.click(within(failure).getByRole('button', { name: 'Retry account' }));
+  expect(screen.getByRole('status', { name: 'Loading products' })).toBeVisible();
+  await act(async () => connect(json({ mode: 'local', user: { id: 41, name: 'Test grower', phone: '+919000000000' } })));
+  expect(await screen.findByRole('heading', { name: 'Fertilizers & pesticides' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Cart (2)' })).toBeVisible();
+  expect(sessionStorage.getItem('farmCartUser')).toBe('41');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(global.fetch.mock.calls.filter(([url]) => url === '/api/areas')).toHaveLength(1);
+});
+
+test('district retry preserves page inputs and does not reload the account', async () => {
+  window.history.replaceState({}, '', '/planner');
+  let attempts = 0;
+  global.fetch.mockImplementation(url => {
+    if (url === '/api/session') return json({ mode: 'local', user: null });
+    if (url === '/api/areas') return ++attempts === 1 ? Promise.reject(new Error('Failed to fetch')) : json(areas);
+    throw new Error(url);
+  });
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText('pH'), { target: { value: '6.2' } });
+  const failure = await screen.findByRole('alert');
+  expect(failure).toHaveTextContent('Districts unavailable.');
+  fireEvent.click(within(failure).getByRole('button', { name: 'Retry districts' }));
+  await waitFor(() => expect(screen.getByLabelText('Farm location')).toBeEnabled());
+  expect(screen.getByLabelText('pH')).toHaveValue(6.2);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(global.fetch.mock.calls.filter(([url]) => url === '/api/session')).toHaveLength(1);
+});
+
+test('stock checks show pending feedback and allow retry after a failed request', async () => {
+  window.history.replaceState({}, '', '/fertilizers');
+  let rejectStock;
+  let finishStock;
+  let attempts = 0;
+  const baseFetch = global.fetch;
+  global.fetch = jest.fn(url => {
+    if (url === '/api/products') return json([]);
+    if (url === '/api/dealer-products?pin=600001') {
+      return ++attempts === 1 ? new Promise((resolve, reject) => { rejectStock = reject; })
+        : new Promise(resolve => { finishStock = resolve; });
+    }
+    return baseFetch(url);
+  });
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText('Delivery PIN code'), { target: { value: '600001' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Check stock' }));
+  expect(screen.getByRole('button', { name: 'Checking stock…' })).toBeDisabled();
+  expect(screen.getByRole('status', { name: 'Loading dealer stock…' })).toBeVisible();
+  await waitFor(() => expect(rejectStock).toBeDefined());
+  await act(async () => rejectStock(new Error('Failed to fetch')));
+  fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Retry' }));
+  expect(screen.getByRole('button', { name: 'Checking stock…' })).toBeDisabled();
+  await waitFor(() => expect(finishStock).toBeDefined());
+  await act(async () => finishStock(json([])));
+  expect(await screen.findByText('No approved dealer stock for this PIN code.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Check stock' })).toBeEnabled();
+  expect(screen.getByLabelText('Delivery PIN code')).toHaveValue('600001');
+  expect(attempts).toBe(2);
+});
+
+test('slow loading explains the delay without blocking the rest of the page', async () => {
+  jest.useFakeTimers();
+  window.history.replaceState({}, '', '/account');
+  const baseFetch = global.fetch;
+  global.fetch = jest.fn(url => url === '/api/session' ? new Promise(() => {}) : baseFetch(url));
+  const view = render(<App />);
+  try {
+    expect(await screen.findByRole('status', { name: 'Checking session…' })).toBeVisible();
+    expect(screen.queryByText(/Taking longer than usual/)).not.toBeInTheDocument();
+    await act(async () => jest.advanceTimersByTime(10000));
+    expect(screen.getByText('Taking longer than usual. The server may be starting up.')).toBeVisible();
+    expect(screen.getByRole('link', { name: /Browse crops without signing in/ })).toBeVisible();
+  } finally {
+    view.unmount();
+    jest.useRealTimers();
+  }
+});
+
+test.each(['success', 'failure'])('switching to Home shows pending supplies and clears loading on %s', async outcome => {
+  let finish;
+  let fail;
+  const baseFetch = global.fetch;
+  global.fetch = jest.fn((url, options) => url === '/api/products'
+    ? new Promise((resolve, reject) => { finish = resolve; fail = reject; }) : baseFetch(url, options));
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: 'Crop guide', level: 1 })).toBeVisible();
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Home', exact: true }));
+  expect(await screen.findByRole('status', { name: 'Loading farm supplies…' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Your farm, in one place' })).toBeVisible();
+  await act(async () => outcome === 'success' ? finish(json([])) : fail(new Error('Failed to fetch')));
+  expect(screen.queryByRole('status', { name: 'Loading farm supplies…' })).not.toBeInTheDocument();
+  if (outcome === 'failure') {
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading supplies' }));
+    expect(await screen.findByRole('status', { name: 'Loading farm supplies…' })).toBeVisible();
+    await waitFor(() => expect(global.fetch.mock.calls.filter(([url]) => url === '/api/products')).toHaveLength(2));
+    await act(async () => finish(json([])));
+    expect(screen.queryByRole('status', { name: 'Loading farm supplies…' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry loading supplies' })).not.toBeInTheDocument();
+  }
+});
+
+test('read requests time out and cancel the underlying fetch', async () => {
+  jest.useFakeTimers();
+  let requestSignal;
+  global.fetch = jest.fn((url, { signal }) => new Promise((resolve, reject) => {
+    requestSignal = signal;
+    signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+  }));
+  try {
+    const request = expect(api('/session')).rejects.toThrow('Request timed out. Please try again.');
+    jest.advanceTimersByTime(89999);
+    expect(requestSignal.aborted).toBe(false);
+    jest.advanceTimersByTime(1);
+    await request;
+    expect(requestSignal.aborted).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('navigation cancellation stays an abort and clears the read timeout', async () => {
+  jest.useFakeTimers();
+  const controller = new AbortController();
+  global.fetch = jest.fn((url, { signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+  }));
+  try {
+    const request = expect(api('/products', { signal: controller.signal })).rejects.toHaveProperty('name', 'AbortError');
+    controller.abort();
+    await request;
+    expect(jest.getTimerCount()).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('write requests are not timed out or retried automatically', async () => {
+  jest.useFakeTimers();
+  let finish;
+  let requestSignal;
+  global.fetch = jest.fn((url, { signal }) => new Promise(resolve => { finish = resolve; requestSignal = signal; }));
+  try {
+    const request = api('/orders', { method: 'POST', body: { items: [] } });
+    jest.advanceTimersByTime(90000);
+    expect(requestSignal.aborted).toBe(false);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    finish(json({ id: 1 }));
+    await expect(request).resolves.toEqual({ id: 1 });
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('planner distinguishes guide examples from local matches and keeps soil results on device', async () => {
@@ -743,6 +981,201 @@ test('profile photo removal can be discarded and is only submitted on save', asy
   await screen.findByText('Profile saved');
   expect(updates).toEqual([{ name: 'Farmer', state: 'Tamil Nadu', district: 'Salem', photo: null }]);
   expect(screen.queryByAltText('Profile photo')).toBeNull();
+});
+
+describe('unsaved form protection', () => {
+  let user;
+  let publishingFails;
+  beforeEach(() => {
+    user = { id: 71, phone: '+919000000000', name: 'Test grower', state: 'Tamil Nadu', district: 'Salem' };
+    publishingFails = false;
+    window.history.replaceState({}, '', '/account');
+    global.fetch.mockImplementation(async (url, options = {}) => {
+      if (url === '/api/session') return json({ mode: 'local', user });
+      if (url === '/api/areas') return json(areas);
+      if (url === '/api/prices/states') return json({ states: [], configured: true });
+      if (url === '/api/notifications' || url === '/api/bookings' || url.startsWith('/api/listings?')) return json([]);
+      if (url === '/api/profile') {
+        user = { ...user, ...JSON.parse(options.body) };
+        return json(user);
+      }
+      if (url === '/api/logout') return json({ ok: true });
+      if (url === '/api/listings') {
+        if (publishingFails) throw new Error('Publishing failed. Please retry.');
+        return json({ id: 3 });
+      }
+      throw new Error(url);
+    });
+  });
+
+  test('profile edits warn on navigation and reload, and Stay or Escape preserves the entered values', async () => {
+    render(<App />);
+    const name = await screen.findByLabelText('Name');
+    const clean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+    fireEvent.change(name, { target: { value: 'Unsaved name' } });
+    const dirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+    const tools = within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Tools' });
+    fireEvent.click(tools);
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stay on page' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('Unsaved name');
+    expect(window.location.pathname).toBe('/account');
+    expect(sessionStorage.getItem('farmListingDraft:71:crop')).toBeNull();
+    expect(sessionStorage.getItem('farmListingDraft:71:equipment')).toBeNull();
+    fireEvent.click(tools);
+    fireEvent.keyDown(await screen.findByRole('alertdialog'), { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveValue('Unsaved name');
+    fireEvent.click(tools);
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave without saving' }));
+    expect(await screen.findByRole('heading', { name: 'Equipment hire' })).toBeVisible();
+    const left = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(left);
+    expect(left.defaultPrevented).toBe(false);
+  });
+
+  test('saved and discarded profile changes no longer block navigation', async () => {
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Saved grower' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    expect(await screen.findByText('Profile saved')).toBeVisible();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Tools' }));
+    expect(await screen.findByRole('heading', { name: 'Equipment hire' })).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Profile', exact: true }));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Discard this' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('Saved grower');
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Tools' }));
+    expect(await screen.findByRole('heading', { name: 'Equipment hire' })).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  test('sign-out asks before dropping edits and clears only this account’s listing drafts', async () => {
+    sessionStorage.setItem('farmListingDraft:71:crop', 'current crop');
+    sessionStorage.setItem('farmListingDraft:71:equipment', 'current equipment');
+    sessionStorage.setItem('farmListingDraft:72:crop', 'other account');
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Unsaved name' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stay on page' }));
+    expect(global.fetch.mock.calls.some(([url]) => url === '/api/logout')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave without saving' }));
+    expect(await screen.findByRole('heading', { name: 'Sign in or register' })).toBeVisible();
+    expect(sessionStorage.getItem('farmListingDraft:71:crop')).toBeNull();
+    expect(sessionStorage.getItem('farmListingDraft:71:equipment')).toBeNull();
+    expect(sessionStorage.getItem('farmListingDraft:72:crop')).toBe('other account');
+  });
+
+  test('closing a service form preserves public text but never restores consent, and Discard clears it', async () => {
+    window.history.replaceState({}, '', '/tools?sell=1');
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText('Service name'), { target: { value: 'Tractor work draft' } });
+    fireEvent.change(screen.getByLabelText('Tool or attachment'), { target: { value: 'tractor' } });
+    fireEvent.change(screen.getByLabelText('Charge by'), { target: { value: 'hour' } });
+    fireEvent.change(screen.getByLabelText('₹ per hour including operator'), { target: { value: '750' } });
+    fireEvent.click(screen.getByLabelText(/Register me as an operator/));
+    fireEvent.click(screen.getByRole('button', { name: 'Close form' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave without saving' }));
+    expect(screen.queryByRole('form', { name: 'New listing' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Offer a service' }));
+    expect(await screen.findByText('Listing draft restored for this account.')).toBeVisible();
+    expect(screen.getByLabelText('Service name')).toHaveValue('Tractor work draft');
+    expect(screen.getByLabelText('Tool or attachment')).toHaveValue('tractor');
+    expect(screen.getByLabelText('Charge by')).toHaveValue('hour');
+    expect(screen.getByLabelText('₹ per hour including operator')).toHaveValue(750);
+    expect(screen.getByLabelText(/Register me as an operator/)).not.toBeChecked();
+    const saved = JSON.parse(sessionStorage.getItem('farmListingDraft:71:equipment'));
+    expect(saved.values).not.toHaveProperty('consent');
+    expect(saved.values).not.toHaveProperty('operatorConsent');
+    expect(saved.values).not.toHaveProperty('equipmentPhoto');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
+    expect(screen.getByLabelText('Service name')).toHaveValue('');
+    expect(sessionStorage.getItem('farmListingDraft:71:equipment')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close form' }));
+    expect(screen.queryByRole('form', { name: 'New listing' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  test('failed publishing keeps the listing draft and successful publishing clears it', async () => {
+    window.history.replaceState({}, '', '/marketplace?sell=1');
+    publishingFails = true;
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText('Crop name'), { target: { value: 'Rice draft' } });
+    fireEvent.change(screen.getByLabelText('Crop type'), { target: { value: 'paddy' } });
+    fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '25' } });
+    fireEvent.change(screen.getByLabelText('₹ per unit'), { target: { value: '35' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish listing' }));
+    expect(await within(screen.getByRole('form', { name: 'New listing' })).findByRole('alert')).toHaveTextContent('Publishing failed. Please retry.');
+    expect(JSON.parse(sessionStorage.getItem('farmListingDraft:71:crop')).values.title).toBe('Rice draft');
+    publishingFails = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Publish listing' }));
+    expect(await screen.findByText('Listing published.')).toBeVisible();
+    expect(sessionStorage.getItem('farmListingDraft:71:crop')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Profile', exact: true }));
+    expect(await screen.findByLabelText('Name')).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  test('listing drafts survive remounts without photos and are isolated between accounts and listing kinds', async () => {
+    window.history.replaceState({}, '', '/marketplace?sell=1');
+    const first = render(<App />);
+    fireEvent.change(await screen.findByLabelText('Crop name'), { target: { value: 'Crop draft' } });
+    fireEvent.change(screen.getByLabelText(/Crop photo/), { target: { files: [new File(['image'], 'crop.jpg', { type: 'image/jpeg' })] } });
+    expect(sessionStorage.getItem('farmListingDraft:71:equipment')).toBeNull();
+    expect(sessionStorage.getItem('farmListingDraft:71:crop')).not.toContain('image/jpeg');
+    first.unmount();
+    const restored = render(<App />);
+    expect(await screen.findByText('Listing draft restored for this account.')).toBeVisible();
+    expect(screen.getByLabelText('Crop name')).toHaveValue('Crop draft');
+    expect(screen.getByLabelText(/Crop photo/).files).toHaveLength(0);
+    restored.unmount();
+    user = { ...user, id: 72 };
+    render(<App />);
+    expect(await screen.findByLabelText('Crop name')).toHaveValue('');
+    expect(screen.queryByText('Listing draft restored for this account.')).not.toBeInTheDocument();
+  });
+
+  test('damaged listing drafts show recovery feedback instead of breaking the form', async () => {
+    window.history.replaceState({}, '', '/marketplace?sell=1');
+    sessionStorage.setItem('farmListingDraft:71:crop', '{"version":1,"values":null}');
+    const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      render(<App />);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Saved listing draft could not be restored.');
+      expect(screen.getByLabelText('Crop name')).toHaveValue('');
+      expect(sessionStorage.getItem('farmListingDraft:71:crop')).toBeNull();
+      expect(warning).toHaveBeenCalledWith('Cannot restore listing draft', expect.any(Error));
+    } finally {
+      warning.mockRestore();
+    }
+  });
+
+  test('unavailable draft storage warns without losing the current form edits', async () => {
+    window.history.replaceState({}, '', '/marketplace?sell=1');
+    const setItem = Storage.prototype.setItem;
+    const storage = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
+      if (key.startsWith('farmListingDraft:')) throw new DOMException('Storage full', 'QuotaExceededError');
+      return setItem.call(this, key, value);
+    });
+    const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      render(<App />);
+      fireEvent.change(await screen.findByLabelText('Crop name'), { target: { value: 'Keep this draft open' } });
+      expect(await within(screen.getByRole('form', { name: 'New listing' })).findByRole('alert')).toHaveTextContent('Draft could not be saved in this browser.');
+      fireEvent.click(screen.getByRole('link', { name: 'Profile', exact: true }));
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stay on page' }));
+      expect(screen.getByLabelText('Crop name')).toHaveValue('Keep this draft open');
+      expect(warning).toHaveBeenCalledWith('Cannot save listing draft', expect.any(Error));
+    } finally {
+      storage.mockRestore();
+      warning.mockRestore();
+    }
+  });
 });
 
 test('a saved theme applies when opening a catalog page directly', async () => {

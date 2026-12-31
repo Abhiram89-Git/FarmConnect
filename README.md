@@ -209,6 +209,39 @@ the recipient's PIN. `/fertilizers?product=ID` is a separate demo catalogue
 link subject to district availability. Deploy the API and frontend together;
 no database migration or WhatsApp API key is required.
 
+Page links also work with a trailing slash, without losing headings, district
+controls or query filters. Unknown routes show a localized recovery page with
+Home and Market links instead of an empty screen. If this tab's saved demo cart
+contains damaged data, the app resets that cart and displays a warning; saved
+order history is unaffected.
+
+Loading indicators show a slow-server explanation after ten seconds without
+delaying ready content. A loading bar beneath the navigation stays visible
+while page content is loading, including Home's farm supplies. It disappears
+on completion or failure and respects reduced-motion preferences. Cached
+pages that are ready immediately do not get an artificial loading delay.
+API read requests stop after 90 seconds and can be
+retried; writes such as orders are not automatically timed out or retried.
+Account and district connection failures have separate in-page retry buttons,
+so retrying does not reload the page or discard form inputs. Shopping stays
+unavailable until the account check succeeds, preserving the saved cart.
+Dealer stock checks show a pending label and prevent duplicate submissions
+for the PIN currently being checked.
+
+Profile edits and crop/equipment listing forms warn before leaving, closing an
+edited listing form, signing out with profile edits, or reloading the browser.
+Choosing **Stay on page** keeps the current form intact. Saving, publishing,
+or explicitly discarding removes the warning. Browser reload/close warnings
+use browser-provided wording and may require a prior user interaction.
+
+Public listing text is restored from this tab's session storage, separately
+for each account and listing kind. Failed publishing keeps the draft; successful
+publishing, **Discard draft**, or signing out clears it. Closing a form keeps its
+text for reopening. Profile details, photos, login codes and operator consent
+are not saved as drafts; photos must be chosen again and consent checked again.
+Storage failures show a warning instead of claiming the draft was saved.
+The mobile header keeps the **Sign in / Profile** label visible.
+
 `npm run build` in `frontend` runs `postbuild.js` to generate public page
 metadata, the sitemap and a `noindex` fallback for non-public routes. Vercel
 serves these HTML files before React runs, including for social crawlers.
@@ -423,6 +456,14 @@ service-account credentials or secrets in React environment variables.
    sign back in to verify the same profile returns. Setting the flag to
    `false` disables new Google logins; existing sessions expire normally.
    Local OTP mode never enables Google.
+
+For local Google sign-in, fill `frontend/.env.local` from the frontend
+template using the same public Firebase web settings as the live app.
+Set the matching `FIREBASE_PROJECT_ID` and `GOOGLE_SIGN_IN_ENABLED=true`
+in `backend/.env`, authorize your local hostname in Firebase, and use
+`npm.cmd run dev`, not `dev:local`, in the backend. Restart both development
+servers after changing these files. Keep `DB_ENGINE=sqlite` locally to
+avoid connecting development sign-ins to the hosted database.
 
 Google and phone sign-ins create **separate accounts**. A Google login
 requires a recent Firebase-verified Google sign-in with verified email.

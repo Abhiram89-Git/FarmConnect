@@ -88,6 +88,7 @@ export function DealerProducts({ crop, setCrop, stock }) {
   const [input, setInput] = useState(pin)
   const [revision, setRevision] = useState(0)
   const result = useResults(pin && pin === input ? `/dealer-products?pin=${pin}` : null, `${user?.id}:${revision}`)
+  const checking = Boolean(pin && pin === input && !result.rows && !result.error)
   const matches = (result.rows || []).filter(item => !crop || item.crops?.includes(crop))
   return <section className="trade-stack">
     <div className="trade-row">
@@ -104,6 +105,7 @@ export function DealerProducts({ crop, setCrop, stock }) {
       'विक्रेता द्वारा बताई फसल के लिए पिन डालें। उपयोग से पहले लेबल जाँचें।')}</small>}
     <form className="trade-row dealer-pin" onSubmit={event => {
       event.preventDefault()
+      if (checking) return
       sessionStorage.setItem('dealerPin', input)
       setPin(input)
       setRevision(n => n + 1)
@@ -111,10 +113,12 @@ export function DealerProducts({ crop, setCrop, stock }) {
       <label>{t('Delivery PIN code','அஞ்சல் குறியீடு','డెలివరీ పిన్ కోడ్','डिलीवरी पिन कोड')}
         <input value={input} onChange={e => setInput(e.target.value)} inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} required />
       </label>
-      <button className="trade-button trade-primary">{t('Check stock','இருப்பைப் பார்க்க','స్టాక్ చూడండి','स्टॉक देखें')}</button>
+      <button className="trade-button trade-primary" disabled={checking}>{checking
+        ? t('Checking stock…','இருப்பு சரிபார்க்கப்படுகிறது…','స్టాక్ తనిఖీ చేస్తోంది…','स्टॉक जाँचा जा रहा है…')
+        : t('Check stock','இருப்பைப் பார்க்க','స్టాక్ చూడండి','स्टॉक देखें')}</button>
     </form>
     {stock === undefined && <CropPicker value={crop} onChange={setCrop} />}
-    {pin && input === pin && <Results result={result}>{rows => {
+    {pin && input === pin && <Results result={result} loadingLabel={t('Loading dealer stock…','விற்பனையாளர் இருப்பு ஏற்றப்படுகிறது…','డీలర్ స్టాక్ లోడ్ అవుతోంది…','विक्रेता का स्टॉक लोड हो रहा है…')}>{rows => {
       if (stock !== undefined) {
         const item = rows.find(row => String(row.id) === stock)
         return item ? <DealerCard key={`${user?.id}:${item.id}:${pin}`} item={item} pin={pin} /> :

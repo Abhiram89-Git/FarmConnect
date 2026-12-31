@@ -85,6 +85,8 @@ body.dark-mode .farm-app {
   font-size: 1.05rem;
 }
 .farm-app.large-text .site-nav-link { font-size: 1rem; }
+.farm-loading-state { display: grid; gap: 12px; min-width: 0; padding-block: 12px; }
+.farm-loading-state > small { color: var(--muted); }
 .farm-app .farm-loading { display: inline-flex; align-items: center; gap: 10px; }
 .farm-loading::before {
   content: '';
@@ -97,8 +99,12 @@ body.dark-mode .farm-app {
 .trade-error .trade-button { margin-inline-start: 10px; }
 @media (prefers-reduced-motion: no-preference) {
   .farm-loading::before { animation: farm-spin .8s linear infinite; }
+  .farm-app:has(.site-main .farm-loading-state) .site-header::after {
+    animation: farm-page-loading 1.2s linear infinite;
+  }
 }
 @keyframes farm-spin { to { transform: rotate(360deg); } }
+@keyframes farm-page-loading { to { background-position: -200% 0; } }
 
 .farm-app .skip-link {
   position: fixed;
@@ -112,6 +118,19 @@ body.dark-mode .farm-app {
   transform: translateY(-160%);
 }
 
+.farm-app .unsaved-dialog {
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.unsaved-dialog::backdrop { background: #0008; }
+.unsaved-dialog .trade-row { justify-content: flex-end; }
+
 .farm-app .skip-link:focus {
   transform: translateY(0);
 }
@@ -124,6 +143,16 @@ body.dark-mode .farm-app {
   border-bottom: 1px solid var(--line);
   box-shadow: var(--shadow);
   margin-bottom: 20px;
+}
+.farm-app:has(.site-main .farm-loading-state) .site-header::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: -4px;
+  height: 4px;
+  background: linear-gradient(90deg, var(--surface-soft), var(--green), var(--surface-soft));
+  background-size: 200% 100%;
+  pointer-events: none;
 }
 .app-access:not(:empty) { justify-content: flex-end; margin-bottom: 12px; }
 .app-access strong { margin-right: auto; }
@@ -435,6 +464,19 @@ a.notification-row:hover strong { text-decoration: underline; }
   padding: 12px;
   border-radius: 10px;
   overflow-wrap: anywhere;
+}
+
+.farm-connection-notices { display: grid; gap: 8px; padding: 12px 16px; }
+.farm-connection-notices button {
+  min-height: 44px;
+  max-width: 100%;
+  margin-inline-start: 12px;
+  padding: 8px 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
 }
 
 .voice-field {
@@ -1634,12 +1676,26 @@ body.dark-mode .trade-error { color: #ffddc9; background: #432b21; }
 }
 
 @media (max-width: 1200px) {
-  .account-links span {
-    display: none;
+  .account-links .account-entry {
+    flex-direction: column;
+    gap: 2px;
+    padding-block: 5px;
+    line-height: 1.15;
+  }
+
+  .account-links .account-entry span {
+    display: block;
+    width: max-content;
+    max-width: 9ch;
+    font-size: 11px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
   }
 
   .site-header-inner {
     gap: 16px;
+    flex-wrap: wrap;
     padding-inline: 24px;
   }
 
@@ -1706,6 +1762,7 @@ body.dark-mode .trade-error { color: #ffddc9; background: #432b21; }
 }
 
 @media (max-width: 850px) {
+  .account-links { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
   .site-header { margin-bottom: 12px; }
   html {
     scroll-padding-top: 84px;

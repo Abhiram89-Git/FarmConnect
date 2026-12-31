@@ -19,6 +19,9 @@
     "react-scripts": "5.0.1",
     "web-vitals": "^2.1.4"
   },
+  "devDependencies": {
+    "whatwg-fetch": "3.6.20"
+  },
   "scripts": {
     "dev": "react-scripts start",
     "start": "react-scripts start",

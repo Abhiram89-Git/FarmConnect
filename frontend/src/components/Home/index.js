@@ -2,7 +2,7 @@ import './index.css'
 import { useRef, useState } from 'react'
 import { ArrowRight, Bug, Calculator, CalendarDays, Camera, ChevronDown, Landmark, Leaf, MessagesSquare, Moon, ShoppingBag, Sprout, Store, Sun, Tractor, TrendingUp, Users, Wheat, X } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { farmTitle, useFarm, VoiceSearch } from '../../Farm'
+import { farmTitle, Loading, useFarm, VoiceSearch } from '../../Farm'
 import { cropSuggestions } from '../Crops'
 import { useResults } from '../MarketPlace/shared'
 import { HomeProducts, productMatches } from './Shop'
@@ -150,6 +150,8 @@ export default function Home({ guides, cart, location }) {
       {['calendar', 'pests', 'schemes'].includes(section) && <Guides section={section} />}
       <div hidden={section !== 'loan'}><Loan /></div>
     </section>
+    {!products.rows && !products.error && <Loading label={t('Loading farm supplies…',
+      'வேளாண் பொருட்கள் ஏற்றப்படுகின்றன…', 'వ్యవసాయ సామగ్రి లోడ్ అవుతోంది…', 'खेती का सामान लोड हो रहा है…')} />}
     {products.rows && <HomeProducts products={products.rows} cart={cart} />}
     {products.error && <button className="farm-soft" onClick={products.retry}>
       {t('Retry loading supplies','பொருட்களை மீண்டும் ஏற்று','సామగ్రిని మళ్లీ లోడ్ చేయండి','सामान फिर लोड करें')}

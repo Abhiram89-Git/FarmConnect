@@ -10,6 +10,8 @@ import ShareOffer from '../ShareOffer'
 import MachineImage from '../Tools/MachineImage'
 import compressPhoto from '../../compressPhoto'
 import { cropNames, CropPicture, CropPicker } from './CropPicker'
+import useUnsavedChanges from '../../useUnsavedChanges'
+import useListingDraft from '../../useListingDraft'
 
 export function LocationFields({ required = false, state, district, onState, onDistrict }) {
   const { t, areas } = useFarm()
@@ -29,7 +31,7 @@ export function LocationFields({ required = false, state, district, onState, onD
   </>
 }
 
-function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
+function ListingForm({ kind, machines, onAdded, onDirtyChange, onDiscard, selectedCrop, tool, unit }) {
   const { t, user, setUser } = useFarm()
   const form = useRef(null)
   useEffect(() => {
@@ -38,12 +40,33 @@ function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
   }, [])
   const registering = kind === 'equipment' && !user.operatorRegisteredAt
   const [consent, setConsent] = useState(false)
-  const [state, setState] = useState(user.state || '')
-  const [district, setDistrict] = useState(user.district || '')
-  const [rateUnit, setRateUnit] = useState(unit || 'acre')
+  const [defaults] = useState(() => ({
+    crop: selectedCrop || '', title: '', description: '', state: user.state || '', district: user.district || '',
+    price: '', quantity: '', unit: 'kg', machine: tool || '', rateUnit: unit || 'acre'
+  }))
+  const draft = useListingDraft(user.id, kind, defaults)
+  const { values } = draft
+  const { state, district, rateUnit } = values
+  function change(field, value) {
+    draft.setValues(current => ({ ...current, [field]: value }))
+  }
   const [equipmentPhoto, setEquipmentPhoto] = useState('')
+  const [cropPhoto, setCropPhoto] = useState(false)
   const { busy, error, run } = useAction()
   const crop = kind === 'crop'
+  const dirty = draft.changed || !!equipmentPhoto || cropPhoto || consent || busy
+  useEffect(() => {
+    onDirtyChange(dirty)
+    return () => onDirtyChange(false)
+  }, [dirty, onDirtyChange])
+  function discard() {
+    draft.clear()
+    setEquipmentPhoto('')
+    setCropPhoto(false)
+    setConsent(false)
+    form.current.reset()
+    onDiscard()
+  }
   function publish(event) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
@@ -60,17 +83,31 @@ function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
       if (equipmentPhoto) body.photo = equipmentPhoto
       else if (photo?.size) body.photo = await compressPhoto(photo, t)
       const created = await api('/listings', { method: 'POST', body })
+      draft.clear()
       if (registering && created.operatorRegisteredAt) setUser({ ...user, operatorRegisteredAt: created.operatorRegisteredAt })
       onAdded()
     })
   }
   return <form ref={form} tabIndex={-1} className="trade-panel trade-stack" onSubmit={publish}
     aria-label={t('New listing', 'புதிய விளம்பரம்', 'కొత్త ప్రకటన', 'नया विज्ञापन')}>
+    {draft.restored && <p role="status">{t('Listing draft restored for this account.', 'இந்தக் கணக்கின் விளம்பர வரைவு மீட்டெடுக்கப்பட்டது.', 'ఈ ఖాతా ప్రకటన డ్రాఫ్ట్ తిరిగి పొందబడింది.', 'इस खाते की लिस्टिंग का ड्राफ़्ट वापस मिला।')}</p>}
+    {draft.restoreError && <p className="farm-warning" role="alert">{t('Saved listing draft could not be restored. Check the form before publishing.',
+      'சேமித்த வரைவை மீட்டெடுக்க முடியவில்லை. வெளியிடும் முன் படிவத்தைச் சரிபார்க்கவும்.',
+      'సేవ్ చేసిన డ్రాఫ్ట్ తిరిగి పొందలేకపోయాం. ప్రచురించే ముందు ఫారం తనిఖీ చేయండి.',
+      'सहेजा गया ड्राफ़्ट वापस नहीं मिला। प्रकाशित करने से पहले फ़ॉर्म जाँचें।')}</p>}
+    {draft.storageError && <p className="farm-warning" role="alert">{t('Draft could not be saved in this browser. Keep this page open until you publish.',
+      'இந்த உலாவியில் வரைவைச் சேமிக்க முடியவில்லை. வெளியிடும் வரை பக்கத்தைத் திறந்து வைத்திருக்கவும்.',
+      'ఈ బ్రౌజర్‌లో డ్రాఫ్ట్ సేవ్ కాలేదు. ప్రచురించే వరకు ఈ పేజీ తెరిచి ఉంచండి.',
+      'इस ब्राउज़र में ड्राफ़्ट सहेजा नहीं गया। प्रकाशित करने तक पेज खुला रखें।')}</p>}
+    <small>{t('Listing text is kept in this tab for this account. Photos and consent are not saved.',
+      'விளம்பர உரை இந்தக் கணக்கிற்கு இந்தத் தாவலில் இருக்கும். படங்களும் ஒப்புதலும் சேமிக்கப்படாது.',
+      'ప్రకటన వచనం ఈ ఖాతా కోసం ఈ ట్యాబ్‌లో ఉంటుంది. ఫోటోలు, సమ్మతి సేవ్ కావు.',
+      'लिस्टिंग का टेक्स्ट इस खाते के लिए इसी टैब में रहता है। फ़ोटो और सहमति सहेजी नहीं जातीं।')}</small>
     <strong>{crop ? t('1. Crop and location','1. பயிரும் இடமும்','1. పంట, ప్రాంతం','1. फ़सल और स्थान')
       : t('1. Service and location','1. சேவையும் இடமும்','1. సేవ, ప్రాంతం','1. सेवा और स्थान')}</strong>
     <div className="trade-fields">
       {crop && <label>{t('Crop type','பயிர் வகை','పంట రకం','फसल का प्रकार')}
-        <select name="crop" required defaultValue={selectedCrop}>
+        <select name="crop" required value={values.crop} onChange={event => change('crop', event.target.value)}>
           <option value="" disabled>{t('Select crop','பயிரைத் தேர்வு செய்க','పంటను ఎంచుకోండి','फसल चुनें')}</option>
           {Object.entries(cropNames(t)).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           <option value="other">{t('Other crops','பிற பயிர்கள்','ఇతర పంటలు','अन्य फसलें')}</option>
@@ -78,32 +115,32 @@ function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
       </label>}
       <label>{crop ? t('Crop name', 'பயிரின் பெயர்', 'పంట పేరు', 'फ़सल का नाम')
         : t('Service name', 'சேவையின் பெயர்', 'సేవ పేరు', 'सेवा का नाम')}
-        <input required name="title" maxLength={120} placeholder={crop
+        <input required name="title" maxLength={120} value={values.title} onChange={event => change('title', event.target.value)} placeholder={crop
           ? t('Example: Red onions','எ.கா. சிவப்பு வெங்காயம்','ఉదా: ఎర్ర ఉల్లిపాయలు','उदाहरण: लाल प्याज़')
           : t('Example: Tractor ploughing','எ.கா. டிராக்டர் உழவு','ఉదా: ట్రాక్టర్ దుక్కి','उदाहरण: ट्रैक्टर जुताई')} />
       </label>
       {!crop && <label>{t('Tool or attachment','கருவி','పనిముట్టు','कृषि यंत्र')}
-        <select name="machine" required defaultValue={tool}>
+        <select name="machine" required value={values.machine} onChange={event => change('machine', event.target.value)}>
           <option disabled value="">{t('Select tool','கருவியைத் தேர்வு செய்க','పరికరం ఎంచుకోండి','यंत्र चुनें')}</option>
           {Object.entries(machines).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           <option value="other">{t('Other (include tool in service name)','மற்றவை (சேவைப் பெயரில் குறிப்பிடவும்)','ఇతర (సేవ పేరులో చేర్చండి)','अन्य (सेवा नाम में लिखें)')}</option>
         </select>
       </label>}
-      <LocationFields required state={state} district={district} onState={setState} onDistrict={setDistrict} />
+      <LocationFields required state={state} district={district} onState={value => change('state', value)} onDistrict={value => change('district', value)} />
     </div>
     <strong>{crop ? t('2. Quantity and pricing','2. அளவும் விலையும்','2. పరిమాణం, ధర','2. मात्रा और कीमत')
       : t('2. Service rate','2. சேவைக் கட்டணம்','2. సేవ ధర','2. सेवा दर')}</strong>
     <div className="trade-fields">
       {crop && <>
         <label>{t('Quantity', 'அளவு', 'పరిమాణం', 'मात्रा')}
-          <input required name="quantity" inputMode="decimal" pattern="(?=.*[1-9])[0-9]+([.][0-9]+)?" />
+          <input required name="quantity" inputMode="decimal" pattern="(?=.*[1-9])[0-9]+([.][0-9]+)?" value={values.quantity} onChange={event => change('quantity', event.target.value)} />
         </label>
         <label>{t('Unit', 'அலகு', 'ప్రమాణం', 'इकाई')}
-          <input required name="unit" maxLength={30} defaultValue="kg" />
+          <input required name="unit" maxLength={30} value={values.unit} onChange={event => change('unit', event.target.value)} />
         </label>
       </>}
       {!crop && <label>{t('Charge by','கட்டண முறை','ధర విధానం','दर का आधार')}
-        <select value={rateUnit} onChange={e => setRateUnit(e.target.value)}>
+        <select value={rateUnit} onChange={e => change('rateUnit', e.target.value)}>
           <option value="acre">{t('Per acre','ஏக்கருக்கு','ఎకరానికి','प्रति एकड़')}</option>
           <option value="hour">{t('Per hour','மணிக்கு','గంటకు','प्रति घंटा')}</option>
         </select>
@@ -111,17 +148,17 @@ function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
       <label>{crop ? t('₹ per unit', 'ஒரு அலகுக்கு ₹', 'ఒక్కో యూనిట్‌కు ₹', '₹ प्रति इकाई')
         : rateUnit === 'hour' ? t('₹ per hour including operator','இயக்குநர் உட்பட மணிக்கு ₹','ఆపరేటర్‌తో సహా గంటకు ₹','चालक सहित ₹ प्रति घंटा')
         : t('₹ per acre including operator', 'இயக்குநர் உட்பட ஏக்கருக்கு ₹', 'ఆపరేటర్‌తో సహా ఎకరానికి ₹', 'चालक सहित ₹ प्रति एकड़')}
-        <input required type="number" name="price" min="0.01" max="1000000000" step="0.01" />
+        <input required type="number" name="price" min="0.01" max="1000000000" step="0.01" value={values.price} onChange={event => change('price', event.target.value)} />
       </label>
     </div>
     <strong>{t('3. Details and photo','3. விவரமும் படமும்','3. వివరాలు, ఫోటో','3. जानकारी और फ़ोटो')}</strong>
     <label>{t('Description', 'விவரம்', 'వివరణ', 'विवरण')}
-      <textarea name="description" rows={crop ? 3 : 2} maxLength={1500} placeholder={crop ?
+      <textarea name="description" rows={crop ? 3 : 2} maxLength={1500} value={values.description} onChange={event => change('description', event.target.value)} placeholder={crop ?
         t('Variety, harvest date and pickup options','ரகம், அறுவடை தேதி, பெறும் முறை','రకం, కోత తేదీ, తీసుకునే విధానం','किस्म, कटाई की तारीख और माल लेने के विकल्प') :
         t('Fuel, travel costs and what is included','எரிபொருள், பயணச் செலவு மற்றும் சேர்க்கப்பட்டவை','ఇంధనం, ప్రయాణ ఖర్చులు, ధరలో ఉన్నవి','ईंधन, यात्रा खर्च और दर में क्या शामिल है')} />
     </label>
     {crop && <label>{t('Crop photo (optional, public)','பயிர் படம் (விருப்பம், பொதுவில் தெரியும்)','పంట ఫోటో (ఐచ్ఛికం, అందరికీ కనిపిస్తుంది)','फसल की फोटो (वैकल्पिक, सार्वजनिक)')} · JPEG, PNG, WebP ≤ 15 MB
-      <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} />
+      <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event => setCropPhoto(Boolean(event.target.files[0]))} />
     </label>}
     {!crop && <div className="equipment-upload">
       <label>{t('Equipment photo (optional, public)','கருவி படம் (விருப்பம், பொதுவில் தெரியும்)','పరికరం ఫోటో (ఐచ్ఛికం, అందరికీ కనిపిస్తుంది)','यंत्र की फ़ोटो (वैकल्पिक, सार्वजनिक)')} · JPEG, PNG, WebP ≤ 15 MB
@@ -151,6 +188,9 @@ function ListingForm({ kind, machines, onAdded, selectedCrop, tool, unit }) {
     <button className="trade-button trade-primary" disabled={busy || (registering && !consent)}>
       {t('Publish listing', 'விளம்பரம் வெளியிடு', 'ప్రకటన ప్రచురించండి', 'विज्ञापन प्रकाशित करें')}
     </button>
+    {dirty && <button type="button" className="trade-button" disabled={busy} onClick={discard}>
+      {t('Discard draft', 'வரைவை நீக்கு', 'డ్రాఫ్ట్ తొలగించండి', 'ड्राफ़्ट हटाएँ')}
+    </button>}
   </form>
 }
 
@@ -303,11 +343,13 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
   const state = stateFilter ?? area.state
   const district = districtFilter ?? area.district
   const [creating, setCreating] = useState(Boolean(user?.name && user.phone !== null && search.get('sell') === '1'))
+  const [formDirty, setFormDirty] = useState(false)
   const [mine, setMine] = useState(false)
   const [revision, setRevision] = useState(0)
   const [notice, setNotice] = useState('')
   const params = new URLSearchParams({ kind, q: query.trim(), state: state.trim(), district: district.trim() })
   const offer = search.get('offer')
+  const { prompt, allowLeave, confirmLeave } = useUnsavedChanges(creating && offer === null && formDirty)
   const validOffer = /^[1-9]\d*$/.test(offer) && Number.isSafeInteger(Number(offer))
   const result = useResults(offer === null ? `/listings?${params}` :
     validOffer ? `/listings?kind=${kind}&id=${offer}` : null, revision, offer === null ? 250 : 0)
@@ -362,11 +404,16 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
     </section>
   }
   return <section className="trade-stack offer-browser">
+    {prompt}
     <div className="trade-row">
       <h1>{crop ? t('Crop marketplace', 'பயிர்ச் சந்தை', 'పంటల మార్కెట్', 'फ़सल बाज़ार')
         : t('Equipment hire', 'கருவி வாடகை', 'పరికరాల అద్దె', 'यंत्र किराया')}</h1>
       {user?.phone === null ? <PhoneRequired /> : user?.name ? <button className="trade-button trade-primary" aria-expanded={creating}
-        onClick={() => { setCreating(!creating); setNotice('') }}>
+        onClick={() => {
+          if (creating) confirmLeave(() => setCreating(false))
+          else setCreating(true)
+          setNotice('')
+        }}>
         {creating ? t('Close form', 'படிவத்தை மூடு', 'ఫారం మూసివేయండి', 'फ़ॉर्म बंद करें') : <><Plus size={18} aria-hidden="true" />{createLabel}</>}
       </button> : <Link className="trade-button trade-primary" to={registration}>
         {user ? t('Complete profile','சுயவிவரத்தை நிறைவு செய்க','ప్రొఫైల్ పూర్తి చేయండి','प्रोफ़ाइल पूरी करें') : t('Sign in', 'உள்நுழைக', 'లాగిన్', 'लॉग इन करें')} · {createLabel}
@@ -381,7 +428,10 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
         'हर सेवा में एक यंत्र और ज़िला दर्ज करें। दर में चालक शामिल करें। ईंधन और परिवहन की शर्तें लिखें। मंज़ूरी के बाद फ़ोन पर किसान से समय तय करें।')}</p>
     </details>}
     {creating && mode === 'local' && <p className="farm-warning">{t('Test mode. Use fictional details only.', 'சோதனை மட்டும். கற்பனை விவரங்களைப் பயன்படுத்தவும்.', 'పరీక్ష మాత్రమే. కల్పిత వివరాలు వాడండి.', 'परीक्षण मोड। काल्पनिक जानकारी दें।')}</p>}
-    {creating && <ListingForm kind={kind} machines={machines} selectedCrop={selectedCrop} tool={tool} unit={unit} onAdded={() => {
+    {creating && <ListingForm key={user.id} kind={kind} machines={machines} selectedCrop={selectedCrop} tool={tool} unit={unit}
+      onDirtyChange={setFormDirty} onDiscard={allowLeave} onAdded={() => {
+      allowLeave()
+      setFormDirty(false)
       reset()
       setCreating(false)
       reload('added')

@@ -1,9 +1,9 @@
 import { Component, lazy, Suspense, useEffect, useState } from 'react'
-import { BrowserRouter, Navigate, NavLink, Routes, Route, useLocation } from 'react-router-dom'
+import { createBrowserRouter, Navigate, NavLink, RouterProvider, Routes, Route, useLocation } from 'react-router-dom'
 import { CircleUserRound, House, Leaf, MapPin, ShoppingCart, Store, Tractor } from 'lucide-react'
 import Offline, { AppAccess } from './Offline'
 import { NotificationBell, Notifications, useNotifications } from './Notifications'
-import { adminTitle, farmTitle, FarmProvider, languages, useFarm } from './Farm'
+import { adminTitle, farmTitle, FarmProvider, languages, Loading, useFarm } from './Farm'
 import { placeName } from './placeNames'
 import './components/MarketPlace/index.css'
 import Home from './components/Home'
@@ -22,6 +22,24 @@ const Irrigation = lazy(() => import('./components/Irrigation'))
 const Dealer = lazy(() => import('./components/Home/Dealer'))
 const AdminDashboard = lazy(() => import('./components/Home/Dealer').then(m => ({ default: m.AdminDashboard })))
 const DealerProfile = lazy(() => import('./components/Home/Dealer').then(m => ({ default: m.DealerProfile })))
+
+const pagePath = pathname => pathname.replace(/\/+$/, '') || '/'
+const notFoundTitle = t => t('Page not found', 'பக்கம் கிடைக்கவில்லை', 'పేజీ దొరకలేదు', 'पेज नहीं मिला')
+
+function NotFound() {
+  const { t } = useFarm()
+  return <section className="trade trade-panel trade-stack">
+    <h1>{notFoundTitle(t)}</h1>
+    <p>{t('This link may be incorrect or out of date. Choose a page below to continue.',
+      'இந்த இணைப்பு தவறாகவோ பழையதாகவோ இருக்கலாம். தொடர கீழே ஒரு பக்கத்தைத் தேர்ந்தெடுக்கவும்.',
+      'ఈ లింక్ తప్పుగా లేదా పాతదిగా ఉండవచ్చు. కొనసాగడానికి కింద ఒక పేజీని ఎంచుకోండి.',
+      'यह लिंक गलत या पुराना हो सकता है। आगे बढ़ने के लिए नीचे कोई पेज चुनें।')}</p>
+    <div className="trade-row">
+      <NavLink className="trade-button trade-primary" to="/">{t('Home','முகப்பு','హోమ్','होम')}</NavLink>
+      <NavLink className="trade-button" to="/marketplace">{t('Market','சந்தை','మార్కెట్','मंडी')}</NavLink>
+    </div>
+  </section>
+}
 
 class PageBoundary extends Component {
   state = { failed: false }
@@ -51,14 +69,15 @@ class PageBoundary extends Component {
 }
 
 function LocationPicker() {
-  const { t, user, area, areas, selectArea, mode } = useFarm()
+  const { t, user, area, areas, areasLoading, selectArea, mode } = useFarm()
   const label = t('Farm location', 'பண்ணை இடம்', 'పొలం ప్రాంతం', 'खेत का स्थान')
   const index = areas.indexOf(area)
   return <div className="farm-location">
     <MapPin size={18} aria-hidden="true" />
-    <select aria-label={label} disabled={mode === 'loading'} value={index < 0 ? '' : index}
+    <select aria-label={label} disabled={mode === 'loading' || mode === 'unavailable' || areasLoading} value={index < 0 ? '' : index}
       onChange={event => selectArea(areas[event.target.value])}>
-      <option value="">{user?.district ? `${placeName(user.district, t)}, ${placeName(user.state, t)} · ${t('Profile','சுயவிவரம்','ప్రొఫైల్','प्रोफ़ाइल')}` : t('Choose district','மாவட்டம் தேர்வு','జిల్లా ఎంచుకోండి','ज़िला चुनें')}</option>
+      <option value="">{areasLoading ? t('Loading districts…','மாவட்டங்கள் ஏற்றப்படுகின்றன…','జిల్లాలు లోడ్ అవుతున్నాయి…','ज़िले लोड हो रहे हैं…')
+        : user?.district ? `${placeName(user.district, t)}, ${placeName(user.state, t)} · ${t('Profile','சுயவிவரம்','ప్రొఫైల్','प्रोफ़ाइल')}` : t('Choose district','மாவட்டம் தேர்வு','జిల్లా ఎంచుకోండి','ज़िला चुनें')}</option>
       {areas.map(({ state, district }, i) => <option key={`${state}-${district}`} value={i}>{placeName(district, t)}, {placeName(state, t)}</option>)}
     </select>
   </div>
@@ -84,13 +103,15 @@ function AppLayout() {
     '/irrigation': t('Community','சமூகம்','సమాజం','समुदाय'),
     '/crops': t('Crop guide','பயிர் வழிகாட்டி','పంటల గైడ్','फ़सल गाइड')
   }
-  const { pathname, search, hash } = useLocation()
+  const { pathname: routePath, search, hash } = useLocation()
+  const pathname = pagePath(routePath)
   const accountLabel = user ? t('Profile','சுயவிவரம்','ప్రొఫైల్','प्रोफ़ाइल') : t('Sign in','உள்நுழை','లాగిన్','लॉग इन')
   const cartLabel = t('Cart','கூடை','కార్ట్','कार्ट')
   const secondary = { '/notifications': notifications, '/cart': cartLabel, '/orders': t('Orders','ஆர்டர்கள்','ఆర్డర్లు','ऑर्डर'), '/dealer': t('Dealer dashboard','விற்பனையாளர் பகுதி','డీలర్ విభాగం','विक्रेता पैनल') }
   const title = pathname === '/fertilizers' ? t('Shop','கடை','షాప్','दुकान') : pathname === '/admin' ? adminTitle(t)
     : pathname.startsWith('/dealers/') ? t('Dealer profile','கடை விவரங்கள்','డీలర్ వివరాలు','विक्रेता परिचय')
-    : pages.find(page => page.path === pathname)?.label || guides[pathname] || secondary[pathname] || accountLabel
+    : pages.find(page => page.path === pathname)?.label || guides[pathname] || secondary[pathname]
+      || (pathname === '/account' ? accountLabel : notFoundTitle(t))
 
   useEffect(() => {
     document.body.classList.toggle('dark-mode', localStorage.getItem('darkMode') === 'true')
@@ -145,12 +166,18 @@ function AppLayout() {
             </select>
             {user && <NotificationBell feed={feed} title={notifications} />}
             {!user?.suspendedAt && <NavLink to="/cart" aria-label={`${cartLabel} (${cart.count})`} title={cartLabel}><ShoppingCart size={20} />{cart.count > 0 && <b>{cart.count}</b>}</NavLink>}
-            <NavLink to="/account" aria-label={accountLabel} title={accountLabel}><CircleUserRound size={22} /><span>{accountLabel}</span></NavLink>
+            <NavLink to="/account" className="account-entry" aria-label={accountLabel} title={accountLabel}><CircleUserRound size={22} aria-hidden="true" /><span>{accountLabel}</span></NavLink>
           </div>
         </div>
       </header>
       <main id="main-content" className="site-main" tabIndex={-1}>
         <AppAccess home={pathname === '/'} />
+        {cart.recovered && <p className="farm-warning" role="alert">{t(
+          'Saved cart was damaged and has been reset. Your orders are unchanged.',
+          'சேமித்த கூடை தரவு சேதமடைந்ததால் மீட்டமைக்கப்பட்டது. உங்கள் ஆர்டர்கள் மாறவில்லை.',
+          'సేవ్ చేసిన కార్ట్ డేటా పాడైనందున రీసెట్ చేయబడింది. మీ ఆర్డర్లు మారలేదు.',
+          'सहेजे गए कार्ट का डेटा खराब था और उसे रीसेट कर दिया गया है। आपके ऑर्डर नहीं बदले हैं।'
+        )}</p>}
         {user?.suspendedAt && <section className="trade trade-stack">
           <p className="farm-warning" role="alert">{t('Account suspended. You can still manage existing orders and bookings.',
             'கணக்கு இடைநிறுத்தப்பட்டுள்ளது. பழைய ஆர்டர்களையும் முன்பதிவுகளையும் நிர்வகிக்கலாம்.',
@@ -172,7 +199,7 @@ function AppLayout() {
           </div>
         )}
         <PageBoundary key={pathname} t={t}>
-        <Suspense fallback={<p className="farm-loading" role="status">{t('Loading…','ஏற்றுகிறது…','లోడ్ అవుతోంది…','लोड हो रहा है…')}</p>}>
+        <Suspense fallback={<Loading />}>
         {user?.suspendedAt && !['/orders', '/dealer', '/tools', '/account', '/notifications'].includes(pathname)
           ? <Navigate to="/account" replace /> : <Routes>
           <Route path="/" element={<Home guides={guides} cart={cart} location={<LocationPicker />} />} />
@@ -192,6 +219,7 @@ function AppLayout() {
           <Route path="/tools" element={<Tools />} />
           <Route path="/irrigation" element={<Irrigation />} />
           <Route path="/crops" element={<Crops initialQuery={new URLSearchParams(search).get('q')} />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>}
         </Suspense>
         </PageBoundary>
@@ -200,9 +228,18 @@ function AppLayout() {
   )
 }
 
-function App() {
-  const offline = window.location.pathname === '/offline'
-  return <BrowserRouter><FarmProvider offline={offline}>{offline ? <Offline /> : <AppLayout />}</FarmProvider></BrowserRouter>
+function FarmApp() {
+  const { pathname } = useLocation()
+  const offline = pagePath(pathname) === '/offline'
+  return <FarmProvider offline={offline}>{offline ? <Offline /> : <AppLayout />}</FarmProvider>
+}
+
+export function createAppRouter() {
+  return createBrowserRouter([{ path: '*', element: <FarmApp /> }])
+}
+
+function App({ router }) {
+  return <RouterProvider router={router} />
 }
 
 export default App

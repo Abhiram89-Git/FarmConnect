@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Phone } from 'lucide-react'
-import { api, useFarm } from '../../Farm'
+import { api, Loading, useFarm } from '../../Farm'
 import { actionError } from '../../actionErrors'
 
 export function OrderAddress({ order }) {
@@ -66,7 +66,8 @@ export function Failure({ error, retry }) {
   const { t } = useFarm()
   if (!error) return null
   return <p className="trade-error" role="alert">
-    {retry ? t('Could not load this information.', 'தகவலைப் பெற முடியவில்லை.', 'వివరాలు అందుబాటులో లేవు.', 'जानकारी लोड नहीं हुई।') : actionError(error.message, t)}
+    {retry && error.message !== 'Request timed out. Please try again.'
+      ? t('Could not load this information.', 'தகவலைப் பெற முடியவில்லை.', 'వివరాలు అందుబాటులో లేవు.', 'जानकारी लोड नहीं हुई।') : actionError(error.message, t)}
     {retry && <button type="button" className="trade-button" onClick={retry}>{t('Retry','மீண்டும் முயலவும்','మళ్లీ ప్రయత్నించండి','फिर कोशिश करें')}</button>}
   </p>
 }
@@ -81,10 +82,9 @@ export function Pagination({ page, setPage, hasMore }) {
   </div>
 }
 
-export function Results({ result, children }) {
-  const { t } = useFarm()
+export function Results({ result, children, loadingLabel }) {
   if (result.error) return <Failure error={result.error} retry={result.retry} />
-  if (!result.rows) return <span className="farm-loading" role="status">{t('Loading…', 'ஏற்றுகிறது…', 'లోడ్ అవుతోంది…', 'लोड हो रहा है…')}</span>
+  if (!result.rows) return <Loading label={loadingLabel} />
   return children(result.rows)
 }
 

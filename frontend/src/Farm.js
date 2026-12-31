@@ -18,17 +18,53 @@ export function PhoneRequired() {
 }
 
 export async function api(path, { body, ...options } = {}) {
-  const response = await fetch(`/api${path}`, {
-    ...options,
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-FarmConnect': '1' },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
-  if (!response.headers.get('content-type')?.includes('application/json')) {
-    throw new Error('FarmConnect API unavailable. Check the backend and restart the frontend proxy.');
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (options.signal?.aborted) cancel();
+  else options.signal?.addEventListener('abort', cancel, { once: true });
+  let timedOut = false;
+  const timer = ['GET', 'HEAD'].includes((options.method || 'GET').toUpperCase()) ? setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 90000) : undefined;
+  try {
+    const response = await fetch(`/api${path}`, {
+      ...options,
+      signal: controller.signal,
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-FarmConnect': '1' },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+      throw new Error('FarmConnect API unavailable. Check the backend and restart the frontend proxy.');
+    }
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
+    return result;
+  } catch (error) {
+    if (timedOut && !options.signal?.aborted) throw new Error('Request timed out. Please try again.');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', cancel);
   }
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
-  return result;
+}
+
+export function Loading({ label, children }) {
+  const { t } = useFarm();
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 10000);
+    return () => clearTimeout(timer);
+  }, []);
+  const title = label || t('Loading…', 'ஏற்றுகிறது…', 'లోడ్ అవుతోంది…', 'लोड हो रहा है…');
+  return <div className="farm-loading-state" role="status" aria-label={title}>
+    <span className="farm-loading">{title}</span>
+    {children}
+    {slow && <small>{t('Taking longer than usual. The server may be starting up.',
+      'வழக்கத்தைவிட நேரம் ஆகிறது. சேவையகம் தொடங்கிக்கொண்டிருக்கலாம்.',
+      'సాధారణం కంటే ఎక్కువ సమయం పడుతోంది. సర్వర్ ప్రారంభమవుతూ ఉండవచ్చు.',
+      'सामान्य से अधिक समय लग रहा है। सर्वर शुरू हो रहा हो सकता है।')}</small>}
+  </div>;
 }
 
 const translators = {
@@ -46,7 +82,10 @@ export function FarmProvider({ children, offline = false }) {
     return Object.keys(languages).includes(saved) ? saved : 'en';
   });
   const [session, setSession] = useState({ mode: 'loading', user: null });
+  const [sessionAttempt, setSessionAttempt] = useState(0);
   const [areas, setAreas] = useState([]);
+  const [areaAttempt, setAreaAttempt] = useState(0);
+  const [areasLoading, setAreasLoading] = useState(!offline);
   const [areaError, setAreaError] = useState('');
   const [manual, setManual] = useState(null);
   const [weatherNotice, setWeatherNotice] = useState(null);
@@ -75,13 +114,33 @@ export function FarmProvider({ children, offline = false }) {
     if (offline) return;
     const controller = new AbortController();
     api('/session', { signal: controller.signal }).then(setSession).catch(err => {
-      if (!controller.signal.aborted) setError(err.message);
-    });
-    api('/areas', { signal: controller.signal }).then(setAreas).catch(err => {
-      if (!controller.signal.aborted) setAreaError(err.message);
+      if (!controller.signal.aborted) {
+        setError(err.message);
+        setSession({ mode: 'unavailable', user: null });
+      }
     });
     return () => controller.abort();
-  }, [offline]);
+  }, [offline, sessionAttempt]);
+  useEffect(() => {
+    if (offline) return;
+    const controller = new AbortController();
+    api('/areas', { signal: controller.signal }).then(setAreas).catch(err => {
+      if (!controller.signal.aborted) setAreaError(err.message);
+    }).finally(() => {
+      if (!controller.signal.aborted) setAreasLoading(false);
+    });
+    return () => controller.abort();
+  }, [offline, areaAttempt]);
+  function retrySession() {
+    setError('');
+    setSession({ mode: 'loading', user: null });
+    setSessionAttempt(attempt => attempt + 1);
+  }
+  function retryAreas() {
+    setAreaError('');
+    setAreasLoading(true);
+    setAreaAttempt(attempt => attempt + 1);
+  }
   const setUser = user => {
     setWeatherNotice(null);
     if (!user) setManual(null);
@@ -89,11 +148,16 @@ export function FarmProvider({ children, offline = false }) {
   };
   const t = translators[lang];
   return (
-    <FarmContext.Provider value={{ ...session, setUser, lang, setLang, t: translators[lang], areas, area, selectArea, weatherNotice, setWeatherNotice }}>
-      {(areaError || error) && <div className="farm-warning" role="alert">
-        {error ? t('Could not connect to your account.', 'கணக்கை இணைக்க முடியவில்லை.', 'ఖాతాకు కనెక్ట్ కాలేదు.', 'खाता नहीं जुड़ा।')
-          : t('Districts unavailable.', 'மாவட்டங்களைப் பெற முடியவில்லை.', 'జిల్లాలు అందుబాటులో లేవు.', 'ज़िले उपलब्ध नहीं हैं।')}
-        <button onClick={() => window.location.reload()}>{t('Retry','மீண்டும் முயலவும்','మళ్లీ ప్రయత్నించండి','फिर कोशिश करें')}</button>
+    <FarmContext.Provider value={{ ...session, setUser, lang, setLang, t: translators[lang], areas, areasLoading, area, selectArea, weatherNotice, setWeatherNotice }}>
+      {(areaError || error) && <div className="farm-connection-notices">
+        {error && <div className="farm-warning" role="alert">
+          {t('Could not connect to your account.', 'கணக்கை இணைக்க முடியவில்லை.', 'ఖాతాకు కనెక్ట్ కాలేదు.', 'खाता नहीं जुड़ा।')}
+          <button onClick={retrySession}>{t('Retry account','கணக்கை மீண்டும் இணை','ఖాతాను మళ్లీ కనెక్ట్ చేయండి','खाता फिर जोड़ें')}</button>
+        </div>}
+        {areaError && <div className="farm-warning" role="alert">
+          {t('Districts unavailable.', 'மாவட்டங்களைப் பெற முடியவில்லை.', 'జిల్లాలు అందుబాటులో లేవు.', 'ज़िले उपलब्ध नहीं हैं।')}
+          <button onClick={retryAreas}>{t('Retry districts','மாவட்டங்களை மீண்டும் ஏற்று','జిల్లాలను మళ్లీ లోడ్ చేయండి','ज़िले फिर लोड करें')}</button>
+        </div>}
       </div>}
       {children}
     </FarmContext.Provider>

@@ -1,7 +1,7 @@
 import { lazy, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Heart, Leaf, Package, ShieldCheck, ShoppingCart, Trash2 } from 'lucide-react'
-import { api, useFarm, VoiceSearch } from '../../Farm'
+import { api, Loading, useFarm, VoiceSearch } from '../../Farm'
 import { placeName } from '../../placeNames'
 import { BrowseFilters, Failure, OrderAddress, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
 import './shop.css'
@@ -11,30 +11,48 @@ import { CropPicture, cropNames } from '../MarketPlace/CropPicker'
 const DealerProducts = lazy(() => import('./Dealer').then(m => ({ default: m.DealerProducts })))
 const BuyerOrders = lazy(() => import('./DealerOrders').then(m => ({ default: m.BuyerOrders })))
 
+function readCart() {
+  const saved = sessionStorage.getItem('farmCart')
+  try {
+    const items = JSON.parse(saved || '{}')
+    if (!items || typeof items !== 'object' || Array.isArray(items) ||
+        !Object.entries(items).every(([id, quantity]) => /^[1-9]\d*$/.test(id) &&
+          Number.isSafeInteger(Number(id)) && Number.isInteger(quantity) && quantity >= 1 && quantity <= 99)) {
+      throw new Error('Invalid saved cart.')
+    }
+    return { items, recovered: false }
+  } catch (error) {
+    console.warn('Cannot read saved cart', error)
+    return { items: {}, recovered: true }
+  }
+}
+
 export function useCart() {
   const { user, mode } = useFarm()
-  const [items, setItems] = useState(() => JSON.parse(sessionStorage.getItem('farmCart') || '{}'))
+  const [cart, setCart] = useState(readCart)
+  const { items, recovered } = cart
   useEffect(() => {
-    if (mode === 'loading') return
+    if (mode === 'loading' || mode === 'unavailable') return
     const owner = sessionStorage.getItem('farmCartUser')
     if (owner && owner !== String(user?.id)) {
       sessionStorage.removeItem('farmCartUser')
       sessionStorage.removeItem('farmCart')
-      setItems({})
+      setCart(current => ({ ...current, items: {} }))
       return
     }
     if (user) sessionStorage.setItem('farmCartUser', String(user.id))
     sessionStorage.setItem('farmCart', JSON.stringify(items))
   }, [items, user, mode])
   function change(id, quantity) {
-    setItems(current => {
-      const next = { ...current }
+    setCart(current => {
+      const next = { ...current.items }
       if (quantity) next[id] = quantity
       else delete next[id]
-      return next
+      return { ...current, items: next }
     })
   }
-  return { items, count: Object.values(items).reduce((sum, n) => sum + n, 0), change, clear: () => setItems({}) }
+  return { items, recovered, count: Object.values(items).reduce((sum, n) => sum + n, 0), change,
+    clear: () => setCart(current => ({ ...current, items: {} })) }
 }
 
 function categories(t) {
@@ -189,8 +207,15 @@ function description(product, t) {
 }
 
 export function Catalog({ cart }) {
-  const { user, mode } = useFarm()
+  const { user, mode, t } = useFarm()
   const owner = user?.id ?? 'guest'
+  if (mode === 'unavailable') return <section className="trade trade-stack shop">
+    <h1>{t('Shop','கடை','షాప్','दुकान')}</h1>
+    <p>{t('Retry the account connection to load your shopping preferences.',
+      'உங்கள் கடை விருப்பங்களை ஏற்ற கணக்கை மீண்டும் இணைக்கவும்.',
+      'మీ షాపింగ్ ప్రాధాన్యతలను లోడ్ చేయడానికి ఖాతాను మళ్లీ కనెక్ట్ చేయండి.',
+      'अपनी खरीदारी की पसंद लोड करने के लिए खाता फिर जोड़ें।')}</p>
+  </section>
   return mode === 'loading' ? <LoadingProducts /> : <Shop key={owner} owner={owner} cart={cart} />
 }
 
@@ -198,12 +223,14 @@ function LoadingProducts() {
   const { t } = useFarm()
   const [params] = useSearchParams()
   const detail = params.has('product')
-  return <div className={`shop product-loading ${detail ? 'trade-panel product-detail' : 'trade-grid'}`} role="status" aria-label={t('Loading products','பொருட்கள் ஏற்றப்படுகின்றன','ఉత్పత్తులు లోడ్ అవుతున్నాయి','उत्पाद लोड हो रहे हैं')}>
+  return <Loading label={t('Loading products','பொருட்கள் ஏற்றப்படுகின்றன','ఉత్పత్తులు లోడ్ అవుతున్నాయి','उत्पाद लोड हो रहे हैं')}>
+    <div className={`shop product-loading ${detail ? 'trade-panel product-detail' : 'trade-grid'}`} aria-hidden="true">
     {detail ? <><span className="pack" /><span className="loading-lines" /></> :
       [1, 2, 3].map(id => <div className="trade-panel trade-stack" key={id}>
         <span className="pack" /><span className="loading-lines" />
       </div>)}
-  </div>
+    </div>
+  </Loading>
 }
 
 function readPreferences(storageKey) {

@@ -1,6 +1,6 @@
 import { ArrowRight, CalendarDays, Sprout, TrendingUp } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { farmTitle, useFarm } from '../../Farm'
+import { farmTitle, Loading, useFarm } from '../../Farm'
 import { placeName } from '../../placeNames'
 import { cropNames } from '../MarketPlace/CropPicker'
 import { Results, rupees, useResults } from '../MarketPlace/shared'
@@ -25,7 +25,11 @@ export function FarmOverview() {
   </div>
   return <section className="trade trade-panel home-farm">
     {mode === 'loading' || (user && !summary.rows && !summary.error)
-      ? <div className="home-skeleton" role="status" aria-label={t('Loading farm','பண்ணை ஏற்றப்படுகிறது','పొలం లోడ్ అవుతోంది','खेत लोड हो रहा है')} />
+      ? <Loading label={t('Loading farm','பண்ணை ஏற்றப்படுகிறது','పొలం లోడ్ అవుతోంది','खेत लोड हो रहा है')}><div className="home-skeleton" aria-hidden="true" /></Loading>
+      : mode === 'unavailable' ? <p>{t('Retry the account connection to view your farm.',
+        'உங்கள் பண்ணையைக் காண கணக்கை மீண்டும் இணைக்கவும்.',
+        'మీ పొలం చూడటానికి ఖాతాను మళ్లీ కనెక్ట్ చేయండి.',
+        'अपना खेत देखने के लिए खाता फिर जोड़ें।')}</p>
       : !user ? welcome : <Results result={summary}>{farm => !farm.name ? welcome : <>
         <Link to="/my-farm" className="home-section-link">
           <h2><Sprout />{farm.name}</h2><ArrowRight />

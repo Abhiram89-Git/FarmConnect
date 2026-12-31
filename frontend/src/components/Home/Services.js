@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CloudSun, LocateFixed, MapPin, Mic, MicOff, RefreshCw, Sprout, Square, Volume2 } from 'lucide-react'
-import { useFarm, api, useDictation, VoiceSearch } from '../../Farm'
+import { useFarm, api, Loading, useDictation, VoiceSearch } from '../../Farm'
+import { actionError } from '../../actionErrors'
 import { Results, useResults } from '../MarketPlace/shared'
 import { useMarketHighlights } from './HomeOverview'
 import { chatTopics, matchingTopics } from './chatTopics'
@@ -28,8 +29,9 @@ function useRequest() {
 
 function Feedback({ busy, error }) {
   const { t } = useFarm()
-  if (busy) return <p className="farm-loading" role="status">{t('Loading…', 'ஏற்றுகிறது…', 'లోడ్ అవుతోంది…', 'लोड हो रहा है…')}</p>
+  if (busy) return <Loading />
   if (!error) return null
+  if (error.message === 'Request timed out. Please try again.') return <p role="alert">{actionError(error.message, t)}</p>
   let message = t('Service unavailable. Please retry.', 'சேவை கிடைக்கவில்லை. மீண்டும் முயலவும்.', 'సేవ అందుబాటులో లేదు. మళ్లీ ప్రయత్నించండి.', 'सेवा उपलब्ध नहीं है। फिर कोशिश करें।')
   if (error.message.includes('not configured')) message = t('This service is not configured yet.', 'இந்தச் சேவை இன்னும் அமைக்கப்படவில்லை.', 'ఈ సేవ ఇంకా అమర్చబడలేదు.', 'यह सेवा अभी चालू नहीं की गई है।')
   if (error.message.includes('Location not found')) message = t('Location unavailable. Enter a nearby town.', 'இருப்பிடம் கிடைக்கவில்லை. அருகிலுள்ள நகரத்தை உள்ளிடவும்.', 'స్థానం దొరకలేదు. సమీప పట్టణం నమోదు చేయండి.', 'स्थान नहीं मिला। नज़दीकी शहर दर्ज करें।')

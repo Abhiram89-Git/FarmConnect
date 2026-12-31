@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, Check, ChevronRight, LogOut, MapPin, Package, Phone, ShoppingBag, Store, Tractor, UserRound } from 'lucide-react';
-import { adminTitle, api, farmTitle, useFarm } from './Farm';
+import { adminTitle, api, farmTitle, Loading, useFarm } from './Farm';
 import { actionError } from './actionErrors';
 import compressPhoto from './compressPhoto';
 import { LocationFields } from './components/MarketPlace';
 import { placeName } from './placeNames';
+import useUnsavedChanges from './useUnsavedChanges';
+import { clearListingDrafts } from './useListingDraft';
 
 function firebaseSettings() {
   return {
@@ -64,8 +66,10 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout, goal }) {
   ];
   const missing = fields.filter(([key]) => !draft[key].trim());
   const changed = photo !== undefined || Object.keys(original).some(key => draft[key] !== original[key]);
+  const { prompt, allowLeave, confirmLeave } = useUnsavedChanges(changed || processing);
   const ready = !processing && !user.suspendedAt && !missing.length;
   function clearEdits() {
+    allowLeave();
     setEdits(null);
     setPhoto(undefined);
     setPhotoError(false);
@@ -105,6 +109,7 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout, goal }) {
       : t('Offer tractor or tool services','டிராக்டர் அல்லது கருவி சேவை வழங்கவும்','ట్రాక్టర్ లేదా పరికర సేవలు అందించండి','ट्रैक्टर या यंत्र सेवाएँ दें')]] : [])
   ];
   return <section className="account-panel profile-settings">
+    {prompt}
     <header className="profile-summary">
       {preview ? <img className="profile-photo" src={preview} width="76" height="76" alt={photoLabel} />
         : <UserRound size={52} aria-hidden="true" />}
@@ -179,7 +184,7 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout, goal }) {
         {!user.suspendedAt && links.map(([path, Icon, label]) => <Link key={path} to={path}>
           <Icon size={19} aria-hidden="true" />{label}<ChevronRight size={16} aria-hidden="true" />
         </Link>)}
-        <button className="secondary" type="button" disabled={busy} onClick={onLogout}>
+        <button className="secondary" type="button" disabled={busy} onClick={() => confirmLeave(onLogout)}>
           <LogOut size={18} aria-hidden="true" />{t('Sign out', 'வெளியேறு', 'లాగ్ అవుట్', 'लॉग आउट')}
         </button>
       </div>
@@ -303,6 +308,7 @@ export default function Account() {
     onEdit={() => { setSaved(false); setError(''); }}
     onLogout={() => run(async () => {
       await api('/logout', { method: 'POST' });
+      clearListingDrafts(user.id);
       setUser(null);
     })} />;
   return (
@@ -325,7 +331,7 @@ export default function Account() {
       </p>}
       {mode === 'local' && <p className="farm-warning">{t('Test mode only. No SMS. Read the code in the backend terminal. Use fictional data.', 'சோதனை மட்டும். SMS இல்லை. பின்தளத்தில் குறியீட்டைப் பார்க்கவும். மாதிரி விவரங்களைப் பயன்படுத்தவும்.', 'పరీక్ష మాత్రమే. SMS రాదు. బ్యాకెండ్ టెర్మినల్‌లో కోడ్ చూడండి. నమూనా సమాచారం వాడండి.', 'केवल परीक्षण। SMS नहीं आएगा। बैकएंड टर्मिनल में कोड देखें। काल्पनिक जानकारी दें।')}</p>}
       {loginDisabled && <p role="status">{t('Phone login is not configured. See setup instructions.', 'தொலைபேசி உள்நுழைவு அமைக்கப்படவில்லை.', 'ఫోన్ లాగిన్ ఏర్పాటు కాలేదు.', 'फ़ोन लॉग इन सेट नहीं है।')}</p>}
-      {mode === 'loading' && <p className="farm-loading" role="status">{t('Checking session…', 'சரிபார்க்கிறது…', 'తనిఖీ చేస్తోంది…', 'जाँच जारी है…')}</p>}
+      {mode === 'loading' && <Loading label={t('Checking session…', 'சரிபார்க்கிறது…', 'తనిఖీ చేస్తోంది…', 'जाँच जारी है…')} />}
       {!loginDisabled && ['firebase', 'local'].includes(mode) && (
         <form key="login" onSubmit={authenticate}>
           {mode === 'firebase' && googleEnabled && !sent && !phoneOnly && <>

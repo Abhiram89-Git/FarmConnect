@@ -101,6 +101,18 @@ module.exports = function registerMarket(app, db, requireUser) {
       .all(kindOf(kind), text(q, 'search', 150, true), text(state, 'state', 80, true), text(district, 'district', 80, true));
     res.json(rows);
   });
+  app.get('/api/businesses/:id', async (req, res) => {
+    if (!/^[1-9]\d*$/.test(req.params.id) || !Number.isSafeInteger(Number(req.params.id))) fail(400, 'Invalid ID.');
+    const listings = await db.prepare(`SELECT l.id,l.kind,l.title,l.district,l.state,l.price,l.unit,
+      u.name, CASE WHEN u."profilePhoto" IS NOT NULL THEN 1 ELSE 0 END AS "hasPhoto"
+      ${visibleListings} AND l."ownerId"=? ORDER BY l.id DESC`).all(req.params.id);
+    if (!listings.length) fail(404, 'Listing unavailable.');
+    const { accepted } = await db.prepare(`SELECT COUNT(*) AS accepted FROM crop_offers o
+      JOIN buyer_requests r ON r.id=o.request WHERE o.status='accepted' AND (o.seller=? OR r.buyer=?)`)
+      .get(req.params.id, req.params.id);
+    const { name, hasPhoto } = listings[0];
+    res.json({ name, hasPhoto, accepted, listings: listings.map(({ name, hasPhoto, ...item }) => item) });
+  });
   app.get('/api/listings/:id/owner-photo', async (req, res) => {
     sendPhoto(res, await db.prepare(`SELECT u."profilePhoto" AS photo ${visibleListings} AND l.id=?`).get(req.params.id));
   });

@@ -109,9 +109,12 @@ module.exports = function registerFarm(app, db, requireUser) {
     const farm = decode((await read.get(req.user.id)).farmData);
     const today = todayInIndia();
     const tasks = farm.tasks.filter(row => !row.done).sort((a, b) => a.date.localeCompare(b.date));
+    const active = farm.crops.filter(row => row.sowing <= today && row.harvest >= today)
+      .sort((a, b) => a.harvest.localeCompare(b.harvest));
     res.set('Cache-Control', 'private, no-store').json({
       name: farm.name, acres: farm.acres,
-      active: farm.crops.filter(row => row.sowing <= today && row.harvest >= today).length,
+      active: active.length, today, overdue: tasks.filter(row => row.date < today).length,
+      harvests: active.slice(0, 3).map(({ crop, harvest }) => ({ crop, harvest })),
       pending: tasks.length, tasks: tasks.slice(0, 2)
     });
   });

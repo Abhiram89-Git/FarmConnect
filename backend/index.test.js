@@ -44,7 +44,7 @@ async function start(t, database = ':memory:', local = true, postgresPool) {
 }
 
 test('full-lot offers alternate privately and only the accepted pair receives contact details', async t => {
-  const { login } = await start(t);
+  const { login, client } = await start(t);
   const buyer = await login(1), seller = await login(2), other = await login(3);
   const path = '/requirements';
   const request = { crop: 'Rice', kg: 500, price: 25 };
@@ -72,6 +72,15 @@ test('full-lot offers alternate privately and only the accepted pair receives co
   const [lost] = (await other(path))[0].offers;
   assert.equal(lost.phone, null);
   await buyer(url, 'POST', { ...reply, offer: lost.id }, 409);
+  const { id: listing, ownerId } = await seller('/listings', 'POST', item, 201);
+  const publicProfile = `/businesses/${ownerId}`;
+  const visitor = client();
+  assert.deepEqual(await visitor(publicProfile), {
+    name: 'Test 2', hasPhoto: 0, accepted: 1,
+    listings: [{ id: listing, title: 'Tomato', kind: 'crop', state: 'Tamil Nadu', district: 'Salem', price: 25, unit: 'kg' }]
+  });
+  await seller(`/listings/${listing}`, 'DELETE');
+  await visitor(publicProfile, 'GET', undefined, 404);
 });
 
 test('readiness detects database failures without exposing internals or failing liveness', async t => {
@@ -961,6 +970,9 @@ test('farm bell covers overdue through seven days, isolates users and clears com
   await save(1, { kind: 'crops', action: 'add', crop: 'cotton', sowing: today, harvest: day(28) });
   await save(2, { kind: 'tasks', action: 'add', label: 'Repair pump', date: day(-1) });
   await save(3, { kind: 'tasks', action: 'add', label: 'Call dealer', date: day(8) });
+  const dashboard = await owner('/my-farm/summary');
+  assert.deepEqual(dashboard.harvests, [{ crop: 'cotton', harvest: day(28) }]);
+  assert.ok(dashboard.overdue >= 1);
   const rows = await owner('/notifications');
   assert.deepEqual(rows.map(row => row.stage), ['overdue', 'today', 'upcoming']);
   assert.equal(rows[2].date, day(7));

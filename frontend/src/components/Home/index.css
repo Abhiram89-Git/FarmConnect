@@ -33,7 +33,13 @@ body.dark-mode .my-farm .farm-loss { color: #ffaca4; }
   }
 }
 .farm-group > strong { display: block; margin-bottom: 6px; }
+.dashboard-harvest { display: grid; gap: 8px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
 .farm-bars { display: grid; gap: 10px; font-variant-numeric: tabular-nums; }
+.farm-bars button[aria-pressed="true"] { background: var(--green); color: var(--surface); }
+.farm-bars > div { position: relative; }
+.farm-bars button::after { content: ""; position: absolute; inset: 0; }
+.farm-bars .print-month { display: none; }
+@media print { .farm-bars .print-month { display: inline; background: none; } }
 .farm-bars > div { display: grid; grid-template-columns: 1fr 2fr 2fr; align-items: center; gap: 12px; }
 .farm-bars span { display: block; height: 9px; background: var(--surface-soft); border-radius: 8px; }
 .farm-bars i { display: block; height: 100%; background: var(--green); border-radius: inherit; }

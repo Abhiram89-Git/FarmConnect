@@ -17,7 +17,7 @@ export function PhoneRequired() {
   )}</small>;
 }
 
-export async function api(path, { body, ...options } = {}) {
+export async function api(path, { body, jpeg = false, ...options } = {}) {
   const controller = new AbortController();
   const cancel = () => controller.abort();
   if (options.signal?.aborted) cancel();
@@ -31,9 +31,10 @@ export async function api(path, { body, ...options } = {}) {
     const response = await fetch(`/api${path}`, {
       ...options,
       signal: controller.signal,
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-FarmConnect': '1' },
+      headers: { Accept: jpeg ? 'image/jpeg' : 'application/json', 'Content-Type': 'application/json', 'X-FarmConnect': '1' },
       body: body === undefined ? undefined : JSON.stringify(body)
     });
+    if (jpeg && response.ok && response.headers.get('content-type')?.includes('image/jpeg')) return await response.blob();
     if (!response.headers.get('content-type')?.includes('application/json')) {
       throw new Error('FarmConnect API unavailable. Check the backend and restart the frontend proxy.');
     }

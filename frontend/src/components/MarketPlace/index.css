@@ -8,6 +8,25 @@
   padding: 16px 0;
 }
 
+.market-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr 2fr 1fr;
+  padding: 5px;
+  border-radius: 18px;
+  background: var(--surface-soft);
+}
+.market-tabs a {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  text-align: center;
+  color: var(--ink);
+  font-weight: 650;
+  border-radius: 14px;
+}
+.market-tabs a[aria-current] { background: var(--green); color: var(--surface); }
+@media (max-width: 480px) { .market-tabs { grid-template-columns: 1fr 1fr; } }
+
 .mandi-panel {
   display: grid;
   gap: 18px;

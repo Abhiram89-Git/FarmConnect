@@ -10,18 +10,26 @@ Use Node.js 22.13+ (Node 24 LTS recommended) for built-in SQLite.
 
 ## Selling and planning
 
-- **Market → Smart selling advisor** compares the same lot at different markets.
+- **Market** has Buy, Sell, Requirements and Prices tabs. Open a seller or
+  operator profile on a listing and choose **Public business profile** to see
+  their public name, photo, active listings and accepted deal count. This count
+  includes buying and selling, not proof of completed sales. The profile is
+  unavailable without active listings and excludes contact and negotiation details.
+- **Market → Prices → Smart selling advisor** compares the same lot at different markets.
   Enter prices per kg and total transport and fees per market (enter 0 if none).
   **Mandi prices → Trends & value** also offers this comparison for matching
   dated reports, converting prices per 100 kg using the harvest weight.
   Highest net means estimated sale proceeds after selling costs, not farm profit.
-- **Market → Buyer requirements & negotiation** requires a completed mobile
+- **Market → Requirements** requires a completed mobile
   profile. Buyers post a crop, kg and target ₹/kg in their profile district.
   Each grower can offer once for the full lot. Only the recipient can counter
   or accept the current price. Either participant can end that negotiation.
   Acceptance closes the request and reveals phone numbers only to the matched
-  pair on this board; it does not place an order or process payment. Use
-  **Refresh board** to see new offers. Do not put contact details in crop names.
+  pair on this board; it does not place an order or process payment. Open crop
+  listings and buyer requests refresh every 30 seconds while visible and online.
+  Manual refresh remains available. Do not put contact details in crop names.
+- Profile setup, **Sell** and new buyer requests use **Continue** and **Back**.
+  **Show all fields** switches to a single form without losing entered values.
 - **Home → Smart farm planner → Crop profitability calculator** uses acres,
   expected kg/acre, total season costs (including selling costs) and price/kg.
   Break-even rounds up to the next paise. Calculator inputs stay on the page.
@@ -61,8 +69,9 @@ can sign in to test accounts. Local mode refuses production startup.
 
 1. Home, Market, My Farm and Tools are the four main tabs.
    Home shows local weather, voice search, guides and shortcuts. Signed-in farmers
-   see acreage, active crop count, pending task count and the first two unfinished
-   tasks by date. Tap a task to open its calendar day. The private Home summary
+   see acreage, active crop count, overdue and pending task counts, the first two
+   unfinished tasks and up to three upcoming harvests with days remaining.
+   Tap a task or harvest to open its calendar day. The private Home summary
    excludes the ledger; financial reports stay in My Farm.
    When Gemini is configured, signed-in users can choose **Scan crop** on Home,
    select a crop and preview a photo. Analysis requires explicit consent and submission.
@@ -521,6 +530,8 @@ details or Firebase identifiers.
 (up to 15 MB), preview it and select **Save profile**. Profile and listing
 uploads include **Crop / zoom** with original, square and 4:3 shapes and position
 controls. **Apply crop** prepares the image but does not upload or save it.
+Use **Crop / zoom** on a saved profile photo to adjust it without uploading
+another file. **Apply crop** updates the preview; **Save profile** stores it.
 Unsaved-photo feedback distinguishes local previews from stored profile photos
 and optional listing drafts. Crop listings now preview photos before publishing.
 Changes and removals
@@ -650,7 +661,7 @@ observation dated today in IST returns a nonzero status. It does not write
 the database. A successful check does not imply every district is reporting.
 
 Keep `dev:local` strictly for fictional data. Rehearse the **Dealer portal**
-checklist, **Tools → Offer a service** and **Market → Sell a crop**
+checklist, **Tools → Offer a service** and **Market → Sell**
 with separate test accounts. Approvals and SMS remain off in local mode.
 New dealer applications and renewals require `contactConsent: true` for
 signed-in farmer contact. The first equipment listing requires a tool and
@@ -1059,7 +1070,8 @@ SQLite upgrades automatically. No additional provider keys are needed.
 ### Farm analytics
 
 In **My Farm**, open **Farm analytics** to compare a full calendar year
-with the previous year, or a month with the preceding month. Annual charts
+with the previous year, or a month with the preceding month. Select a month
+on the chart to filter the report, then select it again to reset. Annual charts
 use the same scale for income and expenses. The overview above the report
 always covers all dates. Profit/loss is recorded income minus expenses,
 not a verified profit statement. All dates use the transaction date.

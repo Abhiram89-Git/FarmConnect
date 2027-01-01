@@ -92,18 +92,23 @@ export default function FarmAnalytics({ ledger, name, today, labels, categories,
       <h3>{t('Previous period','முந்தைய காலம்','మునుపటి కాలం','पिछली अवधि')} · {title(previous)}</h3>
       {summary(ledgerTotals(ledger.filter(row => row.date.startsWith(previous))))}
     </>}
-    {!month && <>
-      <h3>{t('Monthly income and expenses','மாத வரவு செலவு','నెలవారీ ఆదాయం, ఖర్చులు','मासिक आय और खर्च')}</h3>
+    <h3>{t('Monthly income and expenses','மாத வரவு செலவு','నెలవారీ ఆదాయం, ఖర్చులు','मासिक आय और खर्च')}</h3>
+    <small>{t('Select a month to filter the report. Select it again for the full year.',
+      'மாதத்தைத் தேர்ந்தெடுக்கவும். ஆண்டைக் காண மீண்டும் தேர்வு செய்யவும்.',
+      'నెలను ఎంచుకోండి. సంవత్సరం కోసం మళ్లీ ఎంచుకోండి.',
+      'महीना चुनें। पूरा साल देखने के लिए फिर चुनें।')}</small>
       <div className="farm-bars">
         {monthly.map(row => <div key={row.key}>
-          <strong>{title(row.key)}</strong>
+          <strong><button type="button" className="trade-button" aria-pressed={row.key === period}
+            onClick={() => setMonth(row.key === period ? '' : row.key.slice(5))}>{title(row.key)}</button>
+            <span className="print-month">{title(row.key)}</span></strong>
           {['income','expense'].map(type => <div key={type}>
             <small>{labels[type]} · {money(row[type])}</small>
             <span aria-hidden="true"><i className={type} style={{ width: `${100 * row[type] / peak}%` }} /></span>
           </div>)}
         </div>)}
       </div>
-    </>}
+    {month && <div aria-live="polite">{title(period)} · {profit}: {money(totals.income - totals.expense)}</div>}
     {!!rows.length && <>
       <h3>{t('Profit by crop','பயிர் வாரியாக லாபம்','పంట వారీగా లాభం','फ़सल के अनुसार लाभ')}</h3>
       {groupTotals(rows, 'crop').map(([key, values]) => <div className="farm-group" key={key || 'unassigned'}>

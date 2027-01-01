@@ -2010,3 +2010,6 @@ body.dark-mode .trade-error { color: #ffddc9; background: #432b21; }
   }
 
 }
+.step-heading { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.step-heading:empty, [data-step][hidden] { display: none; }
+[data-step]:not([hidden]) { display: contents; }

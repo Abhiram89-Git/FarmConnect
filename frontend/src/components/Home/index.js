@@ -80,6 +80,10 @@ export default function Home({ guides, cart, location }) {
     localStorage.setItem('darkMode', String(!dark))
     setDark(!dark)
   }
+  const dashboard = <div className="home-overview">
+    <FarmOverview key={user?.id || 'guest'} />
+    <div className="farm-updates"><Weather key={`${area.state}:${area.district}`} /></div>
+  </div>
   return <div className="farm-home home-dashboard">
     <section className="farm-finder">
       <img className="home-landscape" src="/tools/tractor.webp" alt="" fetchPriority="high" />
@@ -106,6 +110,7 @@ export default function Home({ guides, cart, location }) {
       </div>
     </section>
     {guideQuery && <section className="farm-panel"><Guides query={guideQuery} /></section>}
+    {user && dashboard}
     <div className="home-actions">
       <Link to="/fertilizers"><ShoppingBag />{t('Shop','கடை','షాప్','दुकान')}</Link>
       <Link to="/marketplace"><Store />{t('Buy & sell','வாங்க / விற்க','కొనండి / అమ్మండి','खरीदें / बेचें')}</Link>
@@ -124,10 +129,7 @@ export default function Home({ guides, cart, location }) {
       </button>
     </div>
     {scan && user && aiProvider === 'Gemini' && <ScanCrop key={user.id} />}
-    <div className="home-overview">
-      <FarmOverview key={user?.id || 'guest'} />
-      <div className="farm-updates"><Weather key={`${area.state}:${area.district}`} /></div>
-    </div>
+    {!user && dashboard}
     <MarketHighlights />
     <LocalServices />
     <h2 className="guide-heading">{t('Farm guides & services','வேளாண் வழிகாட்டிகள் மற்றும் சேவைகள்','వ్యవసాయ మార్గదర్శకాలు, సేవలు','खेती की जानकारी और सेवाएँ')}</h2>

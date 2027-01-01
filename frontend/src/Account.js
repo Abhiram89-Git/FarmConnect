@@ -4,6 +4,7 @@ import { Bell, Check, ChevronRight, LogOut, MapPin, Package, Phone, ShoppingBag,
 import { adminTitle, api, farmTitle, Loading, useFarm } from './Farm';
 import { actionError } from './actionErrors';
 import PhotoPicker from './PhotoPicker';
+import useFormSteps from './useFormSteps';
 import { LocationFields } from './components/MarketPlace';
 import { placeName } from './placeNames';
 import useUnsavedChanges from './useUnsavedChanges';
@@ -66,7 +67,9 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout, goal }) {
   const changed = photo !== undefined || Object.keys(original).some(key => draft[key] !== original[key]);
   const { prompt, allowLeave, confirmLeave } = useUnsavedChanges(changed || processing);
   const ready = !processing && !user.suspendedAt && !missing.length;
+  const steps = useFormSteps(3, !user.name && !user.suspendedAt, busy || processing);
   function clearEdits() {
+    steps.reset();
     allowLeave();
     setEdits(null);
     setPhoto(undefined);
@@ -114,12 +117,22 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout, goal }) {
     </div>}
     {mode === 'local' && <small className="farm-warning">{t('Test account · Use fictional details only.', 'சோதனைக் கணக்கு · மாதிரி விவரங்களை மட்டும் பயன்படுத்தவும்.', 'పరీక్ష ఖాతా · కల్పిత వివరాలు మాత్రమే వాడండి.', 'टेस्ट खाता · केवल काल्पनिक जानकारी दें।')}</small>}
     <div className="profile-columns">
-      <form onSubmit={event => {
+      <form noValidate={!steps.last} onSubmit={event => {
+        if (steps.advance(event)) return;
         event.preventDefault();
         if (ready && changed && !busy) onSave({ ...draft, photo }, clearEdits);
       }}>
         <h2>{t('Personal details','தனிப்பட்ட விவரங்கள்','వ్యక్తిగత వివరాలు','व्यक्तिगत जानकारी')}</h2>
+        {steps.header}
         <fieldset disabled={busy || !!user.suspendedAt}>
+          <div {...steps.panel(1)}>
+            <label>{fields[0][1]}<input required pattern=".*\S.*" maxLength={80} name="name" value={draft.name} autoComplete="name" onChange={e => change('name', e.target.value)} /></label>
+          </div>
+          <div {...steps.panel(2)}>
+            <LocationFields required state={draft.state} district={draft.district}
+              onState={value => change('state', value)} onDistrict={value => change('district', value)} />
+          </div>
+          <div {...steps.panel(3)}>
           <div className="profile-photo-controls">
             <strong>{photoLabel}</strong>
             <small id="photo-visibility">{t('Optional. Public on your active crop and equipment listings after saving.',
@@ -127,6 +140,7 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout, goal }) {
               'ఐచ్ఛికం. సేవ్ చేసిన తర్వాత మీ క్రియాశీల పంట, పరికర ప్రకటనల్లో అందరికీ కనిపిస్తుంది.',
               'वैकल्पिक। सहेजने के बाद आपकी सक्रिय फ़सल और उपकरण लिस्टिंग पर सबको दिखेगी।')} JPEG, PNG, WebP ≤ 15 MB</small>
             <PhotoPicker label={photoLabel} value={photo || ''} disabled={busy || !!user.suspendedAt}
+              savedUrl={photo === undefined && user.hasProfilePhoto ? '/api/profile/photo' : ''}
               onBusyChange={setProcessing} onChange={value => {
                 onEdit();
                 setPhoto(value || (user.hasProfilePhoto ? null : undefined));
@@ -142,16 +156,15 @@ function Profile({ busy, saved, error, onEdit, onSave, onLogout, goal }) {
               'फ़ोटो के बदलाव अभी सहेजे नहीं गए हैं। सहेजें चुनें। बिना सहेजे जाने पर बदलाव खो जाएँगे।'
             )}</p>}
           </div>
-          <label>{fields[0][1]}<input required maxLength={80} name="name" value={draft.name} autoComplete="name" onChange={e => change('name', e.target.value)} /></label>
-          <LocationFields required state={draft.state} district={draft.district}
-            onState={value => change('state', value)} onDistrict={value => change('district', value)} />
+          </div>
         </fieldset>
         <small>{t('Your district sets the default for weather and local stock.',
           'வானிலை மற்றும் உள்ளூர் இருப்புக்கு உங்கள் மாவட்டம் இயல்பாகப் பயன்படுத்தப்படும்.',
           'వాతావరణం, స్థానిక స్టాక్ కోసం మీ జిల్లాను మొదట చూపిస్తాము.',
           'मौसम और स्थानीय स्टॉक के लिए आपका ज़िला डिफ़ॉल्ट रहेगा।')}</small>
+        {steps.controls}
         <div className="profile-actions">
-          <button disabled={busy || !ready || !changed}>{t('Save profile', 'சேமிக்கவும்', 'సేవ్ చేయండి', 'सहेजें')}</button>
+          {steps.last && <button disabled={busy || !ready || !changed}>{t('Save profile', 'சேமிக்கவும்', 'సేవ్ చేయండి', 'सहेजें')}</button>}
           {changed && <button type="button" className="secondary" disabled={busy || processing} onClick={() => { clearEdits(); onEdit(); }}>
             {t('Discard changes','மாற்றங்களை நீக்கு','మార్పులు రద్దు చేయండి','बदलाव हटाएँ')}
           </button>}

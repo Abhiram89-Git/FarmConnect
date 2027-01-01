@@ -14,6 +14,7 @@ import PhotoPicker from '../../PhotoPicker'
 import { cropNames, CropPicture, CropPicker } from './CropPicker'
 import useUnsavedChanges from '../../useUnsavedChanges'
 import useListingDraft from '../../useListingDraft'
+import useFormSteps from '../../useFormSteps'
 
 export function LocationFields({ required = false, state, district, onState, onDistrict }) {
   const { t, areas } = useFarm()
@@ -56,17 +57,20 @@ function ListingForm({ kind, machines, onAdded, onDirtyChange, onDiscard, select
   const { busy, error, run } = useAction()
   const crop = kind === 'crop'
   const dirty = draft.changed || !!draft.photo || consent || busy || photoBusy
+  const steps = useFormSteps(3, crop, busy || photoBusy)
   useEffect(() => {
     onDirtyChange(dirty)
     return () => onDirtyChange(false)
   }, [dirty, onDirtyChange])
   function discard() {
+    steps.reset()
     draft.clear()
     setConsent(false)
     form.current.reset()
     onDiscard()
   }
   function publish(event) {
+    if (steps.advance(event)) return
     event.preventDefault()
     if (photoBusy) return
     const data = new FormData(event.currentTarget)
@@ -86,7 +90,7 @@ function ListingForm({ kind, machines, onAdded, onDirtyChange, onDiscard, select
       onAdded()
     })
   }
-  return <form ref={form} tabIndex={-1} className="trade-panel trade-stack" onSubmit={publish}
+  return <form ref={form} tabIndex={-1} noValidate={!steps.last} className="trade-panel trade-stack" onSubmit={publish}
     aria-label={t('New listing', 'புதிய விளம்பரம்', 'కొత్త ప్రకటన', 'नया विज्ञापन')}>
     {draft.restored && <p role="status">{t('Listing draft restored for this account.', 'இந்தக் கணக்கின் விளம்பர வரைவு மீட்டெடுக்கப்பட்டது.', 'ఈ ఖాతా ప్రకటన డ్రాఫ్ట్ తిరిగి పొందబడింది.', 'इस खाते की लिस्टिंग का ड्राफ़्ट वापस मिला।')}</p>}
     {draft.restoreError && <p className="farm-warning" role="alert">{t('Saved listing draft could not be restored. Check the form before publishing.',
@@ -101,6 +105,8 @@ function ListingForm({ kind, machines, onAdded, onDirtyChange, onDiscard, select
       'விளம்பர உரை இந்தக் கணக்கிற்கு இந்தத் தாவலில் இருக்கும். படத்தை வைத்திருப்பது விருப்பம். இயக்குநர் ஒப்புதல் சேமிக்கப்படாது.',
       'ప్రకటన వచనం ఈ ఖాతా కోసం ఈ ట్యాబ్‌లో ఉంటుంది. ఫోటో ఉంచడం ఐచ్ఛికం. ఆపరేటర్ సమ్మతి సేవ్ కాదు.',
       'लिस्टिंग का टेक्स्ट इस खाते के लिए इसी टैब में रहता है। फ़ोटो रखना वैकल्पिक है। चालक की सहमति सहेजी नहीं जाती।')}</small>
+    {steps.header}
+    <div {...steps.panel(1)}>
     <strong>{crop ? t('1. Crop and location','1. பயிரும் இடமும்','1. పంట, ప్రాంతం','1. फ़सल और स्थान')
       : t('1. Service and location','1. சேவையும் இடமும்','1. సేవ, ప్రాంతం','1. सेवा और स्थान')}</strong>
     <div className="trade-fields">
@@ -126,6 +132,8 @@ function ListingForm({ kind, machines, onAdded, onDirtyChange, onDiscard, select
       </label>}
       <LocationFields required state={state} district={district} onState={value => change('state', value)} onDistrict={value => change('district', value)} />
     </div>
+    </div>
+    <div {...steps.panel(2)}>
     <strong>{crop ? t('2. Quantity and pricing','2. அளவும் விலையும்','2. పరిమాణం, ధర','2. मात्रा और कीमत')
       : t('2. Service rate','2. சேவைக் கட்டணம்','2. సేవ ధర','2. सेवा दर')}</strong>
     <div className="trade-fields">
@@ -149,6 +157,8 @@ function ListingForm({ kind, machines, onAdded, onDirtyChange, onDiscard, select
         <input required type="number" name="price" min="0.01" max="1000000000" step="0.01" value={values.price} onChange={event => change('price', event.target.value)} />
       </label>
     </div>
+    </div>
+    <div {...steps.panel(3)}>
     <strong>{t('3. Details and photo','3. விவரமும் படமும்','3. వివరాలు, ఫోటో','3. जानकारी और फ़ोटो')}</strong>
     <label>{t('Description', 'விவரம்', 'వివరణ', 'विवरण')}
       <textarea name="description" rows={crop ? 3 : 2} maxLength={1500} value={values.description} onChange={event => change('description', event.target.value)} placeholder={crop ?
@@ -181,10 +191,12 @@ function ListingForm({ kind, machines, onAdded, onDirtyChange, onDiscard, select
         'నన్ను ఆపరేటర్‌గా నమోదు చేయండి. నా పేరు, సేవా ప్రాంతం, ధరలు చూపించండి. నేను బుకింగ్ ఆమోదించిన తర్వాతే రైతుకు నా ఫోన్ నంబర్ ఇవ్వండి.',
         'मुझे चालक के रूप में पंजीकृत करें। मेरा नाम, सेवा क्षेत्र और दरें दिखाएँ। मेरी मंज़ूरी के बाद ही बुकिंग करने वाले किसान को मेरा फ़ोन नंबर दें।')}
     </label>}
+    </div>
     <Failure error={error} />
-    <button className="trade-button trade-primary" disabled={busy || photoBusy || (registering && !consent)}>
+    {steps.controls}
+    {steps.last && <button className="trade-button trade-primary" disabled={busy || photoBusy || (registering && !consent)}>
       {t('Publish listing', 'விளம்பரம் வெளியிடு', 'ప్రకటన ప్రచురించండి', 'विज्ञापन प्रकाशित करें')}
-    </button>
+    </button>}
     {dirty && <button type="button" className="trade-button" disabled={busy || photoBusy} onClick={discard}>
       {t('Discard draft', 'வரைவை நீக்கு', 'డ్రాఫ్ట్ తొలగించండి', 'ड्राफ़्ट हटाएँ')}
     </button>}
@@ -245,6 +257,9 @@ function Listing({ item, onRemoved, renderBooking, machines, offers }) {
         'फ़ोन लॉग इन से पहचान या स्वामित्व की पुष्टि नहीं होती।')}</small>}
       <p>{t('Member listing · Confirm availability and terms directly.','உறுப்பினர் பதிவு · இருப்பையும் விதிகளையும் நேரடியாக உறுதிசெய்க.',
         'సభ్యుని ప్రకటన · లభ్యత, నిబంధనలు నేరుగా నిర్ధారించండి.','सदस्य का विज्ञापन · उपलब्धता और शर्तों की सीधे पुष्टि करें।')}</p>
+      <Link className="trade-button" to={`/marketplace?business=${item.ownerId}`}>
+        {t('Public business profile','பொது வணிக விவரம்','పబ్లిక్ వ్యాపార ప్రొఫైల్','सार्वजनिक व्यापार प्रोफ़ाइल')}
+      </Link>
       <strong>{t('Offers in these results','இந்த முடிவுகளில் பதிவுகள்','ఈ ఫలితాల్లో ప్రకటనలు','इन नतीजों में ऑफ़र')}: {offers.length}</strong>
       {showProfile && offers.some(row => row.district && row.district !== item.district) &&
         <small>{[...new Set(offers.map(row => row.district).filter(Boolean))]
@@ -339,7 +354,8 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
   const [districtFilter, setDistrict] = useState(null)
   const state = stateFilter ?? area.state
   const district = districtFilter ?? area.district
-  const [creating, setCreating] = useState(Boolean(user?.name && user.phone !== null && search.get('sell') === '1'))
+  const selling = kind === 'crop' && (search.get('tab') === 'sell' || search.get('sell') === '1')
+  const [creating, setCreating] = useState(Boolean(user?.name && user.phone !== null && (selling || search.get('sell') === '1')))
   const [formDirty, setFormDirty] = useState(false)
   const [mine, setMine] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -348,8 +364,8 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
   const offer = search.get('offer')
   const { prompt, allowLeave, confirmLeave } = useUnsavedChanges(creating && offer === null && formDirty)
   const validOffer = /^[1-9]\d*$/.test(offer) && Number.isSafeInteger(Number(offer))
-  const result = useResults(offer === null ? `/listings?${params}` :
-    validOffer ? `/listings?kind=${kind}&id=${offer}` : null, revision, offer === null ? 250 : 0)
+  const result = useResults(selling && offer === null ? null : offer === null ? `/listings?${params}` :
+    validOffer ? `/listings?kind=${kind}&id=${offer}` : null, revision, offer === null ? 250 : 0, kind === 'crop')
   const [tool, setTool] = useState('')
   const [unit, setUnit] = useState('')
   const [selectedCrop, setSelectedCrop] = useState('')
@@ -405,7 +421,7 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
     <div className="trade-row">
       <h1>{crop ? t('Crop marketplace', 'பயிர்ச் சந்தை', 'పంటల మార్కెట్', 'फ़सल बाज़ार')
         : t('Equipment hire', 'கருவி வாடகை', 'పరికరాల అద్దె', 'यंत्र किराया')}</h1>
-      {user?.phone === null ? <PhoneRequired /> : user?.name ? <button className="trade-button trade-primary" aria-expanded={creating}
+      {crop && !selling ? null : user?.phone === null ? <PhoneRequired /> : user?.name ? <button className="trade-button trade-primary" aria-expanded={creating}
         onClick={() => {
           if (creating) confirmLeave(() => setCreating(false))
           else setCreating(true)
@@ -416,8 +432,6 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
         {user ? t('Complete profile','சுயவிவரத்தை நிறைவு செய்க','ప్రొఫైల్ పూర్తి చేయండి','प्रोफ़ाइल पूरी करें') : t('Sign in', 'உள்நுழைக', 'లాగిన్', 'लॉग इन करें')} · {createLabel}
       </Link>}
     </div>
-    {crop && <BuyerBoard />}
-    {crop && <SellingAdvisor />}
     {!crop && <p>{t('Book an operator at their rate per acre or hour.', 'இயக்குநர் நிர்ணயித்த ஏக்கர் அல்லது மணிநேரக் கட்டணத்தில் முன்பதிவு செய்யுங்கள்.', 'ఆపరేటర్ నిర్ణయించిన ఎకరం లేదా గంట ధరకు బుక్ చేయండి.', 'चालक की प्रति एकड़ या घंटे की दर पर बुक करें।')}</p>}
     {!crop && creating && <details className="trade-panel rental-guide">
       <summary>{t('Operator checklist','இயக்குநர் சரிபார்ப்புப் பட்டியல்','ఆపరేటర్ తనిఖీ జాబితా','चालक की जाँच सूची')}</summary>
@@ -435,7 +449,10 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
       setCreating(false)
       reload('added')
     }} />}
-    <div className="trade-panel trade-stack" role="search">
+    {selling && !creating && <Link className="trade-button" to="/marketplace">
+      {t('Browse all offers','எல்லா பதிவுகளும்','అన్ని ప్రకటనలు','सभी ऑफ़र देखें')}
+    </Link>}
+    {!selling && <div className="trade-panel trade-stack" role="search">
       <div className="offer-search">
         <VoiceSearch value={query} onChange={setQuery} suggestions={matchingNames(items.map(item => item.title), query)} label={crop
           ? t('Search crops', 'பயிர்களைத் தேடு', 'పంటలు వెతకండి', 'फ़सलें खोजें')
@@ -471,11 +488,11 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
         <button className="trade-button" onClick={() => reload('')}><RefreshCw size={16} aria-hidden="true" />
           {t('Refresh', 'புதுப்பி', 'తాజాగా చూపండి', 'रीफ़्रेश करें')}</button>
       </div>
-    </div>
+    </div>}
     {notice && <strong role="status">{notice === 'added'
       ? t('Listing published.', 'விளம்பரம் வெளியிடப்பட்டது.', 'ప్రకటన ప్రచురించబడింది.', 'विज्ञापन प्रकाशित हुआ।')
       : t('Listing deactivated.', 'விளம்பரம் நிறுத்தப்பட்டது.', 'ప్రకటన నిలిపివేయబడింది.', 'विज्ञापन हटा दिया गया।')}</strong>}
-    {result.rows && <div className="trade-row service-count" role="status">
+    {!selling && <>{result.rows && <div className="trade-row service-count" role="status">
       <strong>{crop ? t('Matching crops','பொருத்தமான பயிர்கள்','సరిపోలే పంటలు','मिलती फ़सलें')
         : t('Matching services','பொருந்தும் சேவைகள்','సరిపోలే సేవలు','मेल खाती सेवाएँ')}: {items.length}</strong>
       {tool && <button className="trade-button" onClick={() => setTool('')}>
@@ -507,7 +524,8 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
           {crop ? <Link className="trade-button" to="/marketplace#mandi-title">{t('Check mandi prices','சந்தை விலைகளைப் பார்','మార్కెట్ ధరలు చూడండి','मंडी भाव देखें')}</Link>
             : <><a className="trade-button" href="#tool-browser">{t('Explore equipment','கருவிகளைப் பார்','పరికరాలు చూడండి','यंत्र देखें')}</a><MachineryLink /></>}
           {!creating && user?.phone !== null && (user?.name
-            ? <button className="trade-button trade-primary" onClick={() => {
+            ? crop ? <Link className="trade-button trade-primary" to="/marketplace?tab=sell">{startLabel}</Link>
+            : <button className="trade-button trade-primary" onClick={() => {
               setCreating(true)
               setNotice('')
             }}>{startLabel}</button>
@@ -524,19 +542,54 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
     {items.length > 0 && <small>{mode === 'local'
       ? t('Local test listings only. Not verified offers.', 'உள்ளூர் சோதனைப் பதிவுகள் மட்டும். சரிபார்க்கப்படவில்லை.', 'స్థానిక పరీక్ష ప్రకటనలు మాత్రమే. ధృవీకరించలేదు.', 'केवल स्थानीय परीक्षण विज्ञापन। सत्यापित प्रस्ताव नहीं।')
       : t('Member listings. Confirm price and availability with the owner.', 'பயனர் பதிவுகள். விலை, இருப்பை உரிமையாளரிடம் உறுதி செய்யவும்.', 'సభ్యుల ప్రకటనలు. ధర, లభ్యత యజమానితో నిర్ధారించండి.', 'सदस्यों के विज्ञापन। मालिक से कीमत और उपलब्धता की पुष्टि करें।')}</small>}
+    </>}
   </section>
 }
 
+function BusinessProfile({ id }) {
+  const { t, lang } = useFarm()
+  const result = useResults(`/businesses/${encodeURIComponent(id)}`, 0)
+  return <Results result={result}>{profile => <section className="trade-panel trade-stack">
+    <div className="trade-row">
+      {!!profile.hasPhoto && <img className="profile-photo" alt="" width="76" height="76" src={`/api/listings/${profile.listings[0].id}/owner-photo`} />}
+      <h1>{profile.name}</h1>
+    </div>
+    <dl className="analytics-totals">
+      <div><dt>{t('Active listings','நடப்பு பதிவுகள்','క్రియాశీల ప్రకటనలు','सक्रिय लिस्टिंग')}</dt><dd>{profile.listings.length}</dd></div>
+      <div><dt>{t('Accepted deals','ஏற்ற ஒப்பந்தங்கள்','అంగీకరించిన ఒప్పందాలు','स्वीकृत सौदे')}</dt><dd>{profile.accepted}</dd></div>
+    </dl>
+    <small>{t('Accepted offers are not verified sales.','ஏற்ற விலைகள் உறுதி செய்த விற்பனைகள் அல்ல.','అంగీకరించిన ఆఫర్లు ధృవీకరించిన అమ్మకాలు కావు.','स्वीकृत प्रस्ताव सत्यापित बिक्री नहीं हैं।')}</small>
+    {profile.listings.map(row => <Link key={row.id} className="trade-panel" to={`/${row.kind === 'crop' ? 'marketplace' : 'tools'}?offer=${row.id}`}>
+      {row.title} · {placeName(row.district, t)} · {rupees(row.price, lang)} / {row.kind === 'crop' ? row.unit : serviceUnit(row.unit, t)}
+    </Link>)}
+  </section>}</Results>
+}
+
 export default function MarketPlace() {
-  const { user, area } = useFarm()
+  const { user, area, t } = useFarm()
   const { hash } = useLocation()
   const [params] = useSearchParams()
   useEffect(() => {
     if (hash === '#mandi-title') document.getElementById('mandi-title')?.scrollIntoView()
   }, [hash])
   const key = `${user?.id}:${area.state}:${area.district}`
+  const tabs = {
+    buy: t('Buy','வாங்க','కొనండి','खरीदें'),
+    sell: t('Sell','விற்க','అమ్మండి','बेचें'),
+    requirements: t('Requirements','தேவைகள்','అవసరాలు','माँग'),
+    prices: t('Prices','விலைகள்','ధరలు','भाव')
+  }
+  const tab = params.has('offer') ? 'buy' : params.has('business') ? 'business'
+    : ['#mandi-title', '#price-watches'].includes(hash) ? 'prices' : params.get('sell') === '1' ? 'sell'
+    : Object.hasOwn(tabs, params.get('tab')) ? params.get('tab') : 'buy'
   return <div className="trade trade-stack">
-    <Listings key={key} kind="crop" />
-    {!params.has('offer') && <div className="farm-home"><Prices key={key} /></div>}
+    <nav className="market-tabs" aria-label={t('Crop marketplace','பயிர்ச் சந்தை','పంటల మార్కెట్','फ़सल बाज़ार')}>
+      {Object.entries(tabs).map(([id, label]) => <Link key={id} aria-current={tab === id ? 'page' : undefined}
+        to={id === 'buy' ? '/marketplace' : `/marketplace?tab=${id}`}>{label}</Link>)}
+    </nav>
+    {tab === 'business' ? <BusinessProfile id={params.get('business')} />
+      : tab === 'requirements' ? <BuyerBoard key={user?.id} />
+      : tab === 'prices' ? <><SellingAdvisor /><div className="farm-home"><Prices key={key} /></div></>
+      : <Listings key={`${key}:${tab}`} kind="crop" />}
   </div>
 }

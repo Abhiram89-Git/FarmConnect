@@ -43,11 +43,13 @@ beforeEach(() => {
     throw new Error(`Unexpected request: ${url}`);
   });
   window.scrollTo = jest.fn();
+  Element.prototype.scrollIntoView = jest.fn();
   localStorage.clear();
   document.body.classList.remove('dark-mode');
 });
 
 afterEach(() => {
+  delete Element.prototype.scrollIntoView;
   if (geolocationDescriptor) Object.defineProperty(navigator, 'geolocation', geolocationDescriptor);
   else delete navigator.geolocation;
   delete global.fetch;
@@ -393,6 +395,7 @@ test('home personalizes farm tasks and dated market highlights without requestin
     if (url === '/api/areas') return json(areas);
     if (url === '/api/products' || url === '/api/notifications') return json([]);
     if (url === '/api/my-farm/summary') return json({ name: 'River field', acres: 3, active: 1, pending: 1,
+      today: '2026-12-29', overdue: 1, harvests: [{ crop: 'cotton', harvest: '2027-01-03' }],
       tasks: [{ id: 2, label: 'Check the pump', date: '2026-12-28' }] });
     if (url === '/api/market-highlights?state=Tamil+Nadu&district=Salem') return json([
       { commodity: 'Cotton', market: 'East', date: '2026-12-26', modal: 4230 }
@@ -402,6 +405,9 @@ test('home personalizes farm tasks and dated market highlights without requestin
   render(<App />);
   expect(await screen.findByRole('heading', { name: /Reva/ })).toBeVisible();
   expect(await screen.findByRole('link', { name: /Check the pump/ })).toHaveAttribute('href', '/my-farm');
+  expect(screen.getByText('Overdue tasks: 1')).toBeVisible();
+  expect(screen.getByText('5 days')).toBeVisible();
+  expect(screen.getByText('Find buyers')).toHaveAttribute('href', '/marketplace?tab=requirements');
   expect(await screen.findByText('₹4,230')).toBeVisible();
   expect(screen.getByText('26 Dec')).toHaveAttribute('datetime', '2026-12-26');
   expect(global.fetch.mock.calls.some(([url]) => url === '/api/my-farm' || url.startsWith('/api/prices'))).toBe(false);
@@ -506,7 +512,8 @@ test('farm analytics separates unassigned costs and compares January with Decemb
   expect(report.getByText('₹40.05')).toBeVisible();
   expect(report.getByText('₹60 · 75.0%')).toBeVisible();
   expect(report.getAllByText('Unassigned')).toHaveLength(2);
-  fireEvent.change(report.getByLabelText('Month'), { target: { value: '01' } });
+  fireEvent.click(report.getByRole('button', { name: 'January 2026' }));
+  expect(report.getByLabelText('Month')).toHaveValue('01');
   expect(report.getByText('Previous period · December 2025')).toBeVisible();
   expect(report.getByText('-₹80')).toBeVisible();
   expect(report.queryByText('₹100.05')).not.toBeInTheDocument();
@@ -953,9 +960,11 @@ test('phone verification creates an account and saves a profile', async () => {
   fireEvent.click(screen.getByText('Verify code'));
   fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Test Grower' } });
   expect(screen.getByText('Still needed: State, District')).toBeVisible();
+  fireEvent.click(screen.getByText('Continue'));
   fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Tamil Nadu' } });
   fireEvent.change(screen.getByLabelText('District'), { target: { value: 'Salem' } });
   expect(screen.getByText('Save your profile to continue.')).toBeVisible();
+  fireEvent.click(screen.getByText('Continue'));
   fireEvent.click(screen.getByText('Save profile'));
   expect(await screen.findByText('Profile saved')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Sell a crop' })).toHaveAttribute('href', '/marketplace?sell=1');
@@ -1022,6 +1031,8 @@ describe('unsaved form protection', () => {
       if (url === '/api/areas') return json(areas);
       if (url === '/api/prices/states') return json({ states: [], configured: true });
       if (url === '/api/notifications' || url === '/api/bookings' || url.startsWith('/api/listings?')) return json([]);
+      if (url === '/api/profile/photo') return { ok: true, headers: { get: () => 'image/jpeg' },
+        blob: async () => new Blob(['saved'], { type: 'image/jpeg' }) };
       if (url === '/api/profile') {
         user = { ...user, ...JSON.parse(options.body) };
         return json(user);
@@ -1038,6 +1049,17 @@ describe('unsaved form protection', () => {
     global.createImageBitmap = previousBitmap;
     canvas.mockRestore();
     encode.mockRestore();
+  });
+
+  test('saved profile photos can be cropped without choosing a new file', async () => {
+    user.hasProfilePhoto = 1;
+    render(<App />);
+    fireEvent.click(await screen.findByText('Crop / zoom'));
+    fireEvent.change(await screen.findByLabelText('Zoom'), { target: { value: '2' } });
+    fireEvent.click(screen.getByText('Apply crop'));
+    expect(await screen.findByAltText('Photo preview')).toBeVisible();
+    expect(drawImage.mock.calls[0].slice(1, 5)).toEqual([160, 120, 320, 240]);
+    expect(global.fetch.mock.calls.some(([url]) => url === '/api/profile')).toBe(false);
   });
 
   test('profile photo cropping previews changes and uploads only on Save profile', async () => {
@@ -1074,6 +1096,7 @@ describe('unsaved form protection', () => {
       window.history.replaceState({}, '', path);
       render(<App />);
       fireEvent.change(await screen.findByLabelText(title), { target: { value: 'Photo draft' } });
+      if (kind === 'crop') fireEvent.click(screen.getByText('Show all fields'));
       const select = () => fireEvent.change(screen.getByLabelText(new RegExp(`${label} \\(`)), {
         target: { files: [new File(['photo'], 'listing.jpg', { type: 'image/jpeg' })] }
       });
@@ -1088,6 +1111,7 @@ describe('unsaved form protection', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Close form' }));
       fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave without saving' }));
       fireEvent.click(screen.getByRole('button', { name: reopen }));
+      if (kind === 'crop') fireEvent.click(screen.getByText('Show all fields'));
       expect(await screen.findByAltText('Photo preview')).toHaveAttribute('src', 'data:image/jpeg;base64,/9j/YQ==');
       expect(screen.getByLabelText(retention)).toBeChecked();
       fireEvent.click(screen.getByLabelText(retention));
@@ -1115,6 +1139,7 @@ describe('unsaved form protection', () => {
     try {
       render(<App />);
       fireEvent.change(await screen.findByLabelText('Crop name'), { target: { value: 'Keep text' } });
+      fireEvent.click(screen.getByText('Show all fields'));
       fireEvent.change(screen.getByLabelText(/Crop photo \(/), { target: { files: [new File(['photo'], 'crop.jpg', { type: 'image/jpeg' })] } });
       await screen.findByAltText('Photo preview');
       fireEvent.click(screen.getByLabelText(/Keep this photo in my draft/));
@@ -1135,6 +1160,7 @@ describe('unsaved form protection', () => {
       try {
         render(<App />);
         const input = await screen.findByLabelText(/Crop photo \(/);
+        fireEvent.click(screen.getByText('Show all fields'));
         fireEvent.change(input, { target: { files: [new File(['photo'], 'crop.jpg', { type: 'image/jpeg' })] } });
         await screen.findByAltText('Photo preview');
         fireEvent.click(screen.getByLabelText(/Keep this photo in my draft/));
@@ -1289,8 +1315,10 @@ describe('unsaved form protection', () => {
     render(<App />);
     fireEvent.change(await screen.findByLabelText('Crop name'), { target: { value: 'Rice draft' } });
     fireEvent.change(screen.getByLabelText('Crop type'), { target: { value: 'paddy' } });
+    fireEvent.click(screen.getByText('Continue'));
     fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '25' } });
     fireEvent.change(screen.getByLabelText('₹ per unit'), { target: { value: '35' } });
+    fireEvent.click(screen.getByText('Continue'));
     fireEvent.change(screen.getByLabelText(/Crop photo \(/), { target: { files: [new File(['photo'], 'crop.jpg', { type: 'image/jpeg' })] } });
     await screen.findByAltText('Photo preview');
     fireEvent.click(screen.getByLabelText(/Keep this photo in my draft/));
@@ -2306,7 +2334,7 @@ test.each([['acre', 'Area in acres', 'acres'], ['hour', 'Hours needed', 'hours']
 });
 
 test('Telangana distinguishes saved reports from missing district prices', async () => {
-  window.history.replaceState({}, '', '/marketplace');
+  window.history.replaceState({}, '', '/marketplace#mandi-title');
   const places = ['Khammam', 'Siddipet'].map(district => ({ state: 'Telangana', district, stock: [] }));
   global.fetch.mockImplementation(async url => {
     if (url === '/api/areas') return json(places);
@@ -2349,8 +2377,10 @@ test('a new grower choosing to sell gets a prefilled listing form only after sav
   fireEvent.click(screen.getByText('Verify code'));
   expect(await screen.findByText('Next: Sell a crop')).toBeVisible();
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Grower' } });
+  fireEvent.click(screen.getByText('Continue'));
   fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Tamil Nadu' } });
   fireEvent.change(screen.getByLabelText('District'), { target: { value: 'Salem' } });
+  fireEvent.click(screen.getByText('Continue'));
   fireEvent.click(screen.getByText('Save profile'));
   const form = await screen.findByRole('form', { name: 'New listing' });
   expect(within(form).getByLabelText('District')).toHaveValue('Salem');
@@ -2412,13 +2442,13 @@ test('buyer posts a request then responds to the displayed offer revision', asyn
       kg: 100, price: 20, closed: 0, offers: [{ id: 4, grower: 'Grower', price: 23, revision: 3, status: 'buyer' }] }] : []);
   });
   render(<App />);
-  await screen.findByRole('button', { name: 'Sell a crop' });
-  fireEvent.click(screen.getByText('Buyer requirements & negotiation'));
+  fireEvent.click(await screen.findByRole('link', { name: 'Requirements' }));
   await screen.findByText('No requests yet.');
-  const form = within(screen.getByText(/Post request/).closest('form'));
+  const form = within(screen.getByLabelText('Crop needed').closest('form'));
   const enter = (label, value) => fireEvent.change(form.getByLabelText(label), { target: { value } });
   enter('Crop needed', 'Rice');
   enter('Quantity (kg)', '100');
+  fireEvent.click(form.getByText('Continue'));
   enter('Price (₹/kg)', '20');
   fireEvent.click(screen.getByText(/Post request/));
   fireEvent.click(await screen.findByText('Accept & share numbers'));
@@ -2429,7 +2459,7 @@ test('buyer posts a request then responds to the displayed offer revision', asyn
 });
 
 test('manual selling estimates rank by proceeds and never treat missing fees as zero', async () => {
-  window.history.replaceState({}, '', '/marketplace');
+  window.history.replaceState({}, '', '/marketplace?tab=prices');
   render(<App />);
   const summary = await screen.findByText('Smart selling advisor');
   fireEvent.click(summary);
@@ -2447,7 +2477,7 @@ test('manual selling estimates rank by proceeds and never treat missing fees as 
 });
 
 test('mandi trends compare exact days and grades and convert kg to quintals', async () => {
-  window.history.replaceState({}, '', '/marketplace');
+  window.history.replaceState({}, '', '/marketplace?tab=prices');
   const item = { district: 'Salem', commodity: 'Cotton', variety: 'Local', grade: 'A', modal: 2400, market: 'Town', date: '2026-02-01' };
   global.fetch.mockImplementation(async url => {
     if (url === '/api/areas') return json(areas);
@@ -2494,7 +2524,7 @@ test('mandi trends compare exact days and grades and convert kg to quintals', as
 });
 
 test('mandi starts statewide even when the saved district has reports', async () => {
-  window.history.replaceState({}, '', '/marketplace');
+  window.history.replaceState({}, '', '/marketplace?tab=prices');
   global.fetch.mockImplementation(async url => {
     if (url === '/api/areas') return json(areas);
     if (url === '/api/session') return json({ mode: 'local', user: { id: 2, name: 'Farmer', district: 'Salem', state: 'Tamil Nadu' } });
@@ -2519,7 +2549,7 @@ test('mandi starts statewide even when the saved district has reports', async ()
 });
 
 test('daily mandi cards refresh prices without clearing crop and district filters', async () => {
-  window.history.replaceState({}, '', '/marketplace');
+  window.history.replaceState({}, '', '/marketplace?tab=prices');
   const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
   let modal = 2100;
   global.fetch.mockImplementation(async url => {
@@ -2553,7 +2583,7 @@ test('daily mandi cards refresh prices without clearing crop and district filter
 });
 
 test('unconfigured daily feed explains setup without showing mirror or sample prices', async () => {
-  window.history.replaceState({}, '', '/marketplace');
+  window.history.replaceState({}, '', '/marketplace?tab=prices');
   global.fetch.mockImplementation(async url => {
     if (url === '/api/areas') return json(areas);
     if (url === '/api/session') return json({ mode: 'local', user: { id: 2, state: 'Tamil Nadu', district: 'Salem' } });
@@ -2591,10 +2621,36 @@ test('crop picker separates seller photos from illustrations and filters active 
   expect(screen.getByRole('img', { name: 'Fresh chillies' })).toBeInTheDocument();
 });
 
+test('visible crop listings refresh after 30 seconds and pause while hidden', async () => {
+  window.history.replaceState({}, '', '/marketplace');
+  const original = global.fetch;
+  let calls = 0;
+  global.fetch = jest.fn(url => url.startsWith('/api/listings?') ? json([{
+    id: 10, ownerId: 1, title: `Lot ${++calls}`, kind: 'crop', price: 30, unit: 'kg', quantity: '10'
+  }]) : original(url));
+  jest.useFakeTimers();
+  const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  try {
+    render(<App />);
+    await screen.findByText('Lot 1');
+    await act(async () => jest.advanceTimersByTime(30000));
+    expect(screen.getByText('Lot 2')).toBeVisible();
+    hidden.mockReturnValue(true);
+    await act(async () => jest.advanceTimersByTime(30000));
+    expect(calls).toBe(2);
+  } finally {
+    hidden.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
 test('market profiles link only the same owner’s matching listings and prices sort within units', async () => {
   window.history.replaceState({}, '', '/marketplace');
   const crop = { kind: 'crop', ownerName: 'Grower', ownerId: 3, quantity: '20', unit: 'kg', crop: 'onion' };
   global.fetch.mockImplementation(async url => {
+    if (url === '/api/businesses/3') return json({ name: 'Grower', accepted: 5, listings: [
+      { ...crop, id: 5, title: 'Other lot', price: 50, district: 'Salem' }
+    ] });
     if (url === '/api/areas') return json(areas);
     if (url === '/api/session') return json({ user: null, mode: 'local' });
     if (url === '/api/prices/states') return json({ states: [] });
@@ -2614,6 +2670,9 @@ test('market profiles link only the same owner’s matching listings and prices 
   fireEvent.click(within(cards[0]).getByText('Seller profile'));
   expect(await within(cards[0]).findByRole('link', { name: /Big onions/ })).toHaveAttribute('href', '#offer-3');
   expect(within(cards[0]).queryByRole('link', { name: /Small onions/ })).toBeNull();
+  fireEvent.click(within(cards[0]).getByText('Public business profile'));
+  expect(await screen.findByRole('link', { name: /Other lot/ })).toHaveAttribute('href', '/marketplace?offer=5');
+  expect(screen.getByText('Accepted deals').parentElement).toHaveTextContent('5');
   expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/contact'))).toBe(false);
 });
 
@@ -2662,9 +2721,12 @@ test('marketplace uses stored listings and exposes seller contact on request', a
   });
   render(<App />);
   expect(await screen.findByText('Fresh onions')).toBeInTheDocument();
+  expect(screen.queryByText('Mandi prices')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link', { name: 'Prices' }));
   expect(await screen.findByText(/No local reports/)).toBeInTheDocument();
   expect(screen.getByText('Min–Max: ₹2,000–₹2,700')).toBeInTheDocument();
   expect(screen.getByText(/2026-12-20/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link', { name: 'Buy' }));
   expect(screen.queryByText('+919000000001')).not.toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button', { name: /Contact seller/i }));
   expect(await screen.findByText(/\+919000000001/)).toBeInTheDocument();

@@ -20,28 +20,51 @@ export function BrowseFilters({ active, children }) {
   </details>
 }
 
-export function useResults(path, revision, delay = 0) {
+export function useResults(path, revision, delay = 0, poll = false) {
   const [result, setResult] = useState({})
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!path) return
     const controller = new AbortController()
     const { signal } = controller
-    const timer = setTimeout(async () => {
+    let pending = false
+    async function load() {
+      if (pending) return
+      pending = true
       try {
         const rows = await api(path, { signal })
         if (!signal.aborted) setResult({ path, revision, rows, attempt })
       } catch (error) {
-        if (!signal.aborted) setResult({ path, revision, error, attempt })
+        if (!signal.aborted) setResult(previous => {
+          if (poll && previous.path === path && previous.revision === revision && previous.rows) {
+            return { ...previous, attempt, refreshError: error }
+          }
+          return { path, revision, error, attempt }
+        })
+      } finally {
+        pending = false
       }
-    }, delay)
+    }
+    const timer = setTimeout(load, delay)
+    const refresh = () => {
+      if (!document.hidden && navigator.onLine) load()
+    }
+    let interval
+    if (poll) {
+      interval = setInterval(refresh, 30000)
+      window.addEventListener('online', refresh)
+      document.addEventListener('visibilitychange', refresh)
+    }
     return () => {
       controller.abort()
       clearTimeout(timer)
+      clearInterval(interval)
+      window.removeEventListener('online', refresh)
+      document.removeEventListener('visibilitychange', refresh)
     }
-  }, [path, revision, delay, attempt])
+  }, [path, revision, delay, attempt, poll])
   if (result.path !== path || result.revision !== revision || result.attempt !== attempt) return {}
-  return result.error ? { ...result, retry: () => setAttempt(n => n + 1) } : result
+  return result.error || result.refreshError ? { ...result, retry: () => setAttempt(n => n + 1) } : result
 }
 
 export function useAction() {
@@ -85,7 +108,7 @@ export function Pagination({ page, setPage, hasMore }) {
 export function Results({ result, children, loadingLabel }) {
   if (result.error) return <Failure error={result.error} retry={result.retry} />
   if (!result.rows) return <Loading label={loadingLabel} />
-  return children(result.rows)
+  return <>{result.refreshError && <Failure error={result.refreshError} retry={result.retry} />}{children(result.rows)}</>
 }
 
 export function Call({ name, phone }) {

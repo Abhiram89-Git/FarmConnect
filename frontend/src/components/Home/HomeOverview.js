@@ -13,6 +13,7 @@ function shortDate(day, lang) {
 export function FarmOverview() {
   const { t, user, lang, mode } = useFarm()
   const summary = useResults(user ? '/my-farm/summary' : null, user?.id)
+  const names = cropNames(t)
   const welcome = <div className="home-start">
     <h2><Sprout />{farmTitle(t)}</h2>
     <p>{t('Plan crop cycles, track daily work and count down to harvest.',
@@ -39,11 +40,24 @@ export function FarmOverview() {
           <div><dt>{t('Active crops','வளரும் பயிர்கள்','ప్రస్తుత పంటలు','सक्रिय फ़सलें')}</dt><dd>{farm.active}</dd></div>
           <div><dt>{t('Pending tasks','நிலுவை பணிகள்','మిగిలిన పనులు','बाकी काम')}</dt><dd>{farm.pending}</dd></div>
         </dl>
+        {farm.overdue > 0 && <strong className="farm-warning">
+          {t('Overdue tasks','தாமதமான பணிகள்','గడువు దాటిన పనులు','लंबित काम')}: {farm.overdue}
+        </strong>}
         {!farm.tasks.length && <p>{t('No pending tasks.','நிலுவை பணிகள் இல்லை.','పనులు మిగలలేదు.','कोई काम बाकी नहीं।')}</p>}
         {farm.tasks.map(row => <Link key={row.id} to="/my-farm" state={{ farmDate: row.date }} className="home-task">
           <CalendarDays size={18} /><span>{taskName(row, t)}</span>
           <time dateTime={row.date}>{new Date(row.date).toLocaleDateString(`${lang}-IN`, { timeZone: 'UTC' })}</time>
         </Link>)}
+        {!!farm.harvests?.length && <div className="dashboard-harvest">
+          <strong>{t('Upcoming harvests','அடுத்த அறுவடைகள்','రాబోయే కోతలు','आगामी कटाई')}</strong>
+          {farm.harvests.map(({ crop, harvest }, index) => <Link className="home-task" key={index} to="/my-farm" state={{ farmDate: harvest }}>
+            <Sprout size={18} /><span>{names[crop]} · {shortDate(harvest, lang)}</span>
+            <strong>{(Date.parse(harvest) - Date.parse(farm.today)) / 86400000} {t('days','நாட்கள்','రోజులు','दिन')}</strong>
+          </Link>)}
+          <Link className="trade-button" to="/marketplace?tab=requirements">
+            {t('Find buyers','வாங்குபவர்களைத் தேடு','కొనుగోలుదారులను కనుగొనండి','खरीदार खोजें')} <ArrowRight size={16} />
+          </Link>
+        </div>}
       </>}</Results>}
   </section>
 }

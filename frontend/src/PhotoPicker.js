@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useFarm } from './Farm'
+import { api, useFarm } from './Farm'
 import compressPhoto, { photoCrop } from './compressPhoto'
 
 const initialCrop = { aspect: 'original', zoom: 1, x: 50, y: 50 }
 
-export default function PhotoPicker({ label, value, onChange, disabled, onBusyChange }) {
+export default function PhotoPicker({ label, value, onChange, disabled, onBusyChange, savedUrl }) {
   const { t } = useFarm()
   const input = useRef(null)
   const editor = useRef(null)
@@ -62,8 +62,23 @@ export default function PhotoPicker({ label, value, onChange, disabled, onBusyCh
       if (mounted.current) setBusy(false)
     }
   }
-  function edit() {
-    if (!source) {
+  async function edit() {
+    if (!value && savedUrl && !source) {
+      setBusy(true)
+      setError('')
+      try {
+        const file = await api('/profile/photo', { jpeg: true, cache: 'no-store' })
+        if (!mounted.current) return
+        setSource({ file, url: savedUrl })
+        setDimensions(null)
+      } catch (error) {
+        console.warn('Cannot load profile photo', error)
+        if (mounted.current) setError(t('Could not load saved photo. Try again.', 'படத்தை ஏற்ற முடியவில்லை. மீண்டும் முயலவும்.', 'ఫోటో లోడ్ కాలేదు. మళ్లీ ప్రయత్నించండి.', 'फ़ोटो लोड नहीं हुई। फिर कोशिश करें।'))
+        return
+      } finally {
+        if (mounted.current) setBusy(false)
+      }
+    } else if (!source) {
       const bytes = Uint8Array.from(atob(value), character => character.charCodeAt(0))
       setSource({ file: new File([bytes], 'photo.jpg', { type: 'image/jpeg' }), url: `data:image/jpeg;base64,${value}` })
       setDimensions(null)
@@ -118,16 +133,16 @@ export default function PhotoPicker({ label, value, onChange, disabled, onBusyCh
         </button>
       </div>
     </div>}
-    {value && !editing && <div className="trade-row">
+    {(value || savedUrl) && !editing && <div className="trade-row">
       <button ref={editButton} type="button" className="trade-button" disabled={locked} onClick={edit}>
         {t('Crop / zoom','வெட்டு / பெரிதாக்கு','క్రాప్ / జూమ్','क्रॉप / ज़ूम')}
       </button>
-      <button type="button" className="trade-button" disabled={locked} onClick={() => {
+      {value && <button type="button" className="trade-button" disabled={locked} onClick={() => {
         onChange('')
         setSource(null)
         setError('')
         input.current.value = ''
-      }}>{t('Remove photo','படத்தை நீக்கு','ఫోటో తీసివేయండి','फ़ोटो हटाएँ')}</button>
+      }}>{t('Remove photo','படத்தை நீக்கு','ఫోటో తీసివేయండి','फ़ोटो हटाएँ')}</button>}
     </div>}
     {busy && <p role="status">{t('Preparing photo…','படம் தயாராகிறது…','ఫోటో సిద్ధమవుతోంది…','फ़ोटो तैयार हो रही है…')}</p>}
     {error && <p role="alert">{error}</p>}

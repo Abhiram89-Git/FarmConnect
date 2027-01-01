@@ -5,10 +5,12 @@ import { useFarm, api, matchingNames, VoiceSearch, PhoneRequired } from '../../F
 import { placeName } from '../../placeNames'
 import { BrowseFilters, Call, Failure, Results, rupees, useAction, useResults } from './shared'
 import { Prices } from '../Home/Services'
+import BuyerBoard from './BuyerBoard'
+import SellingAdvisor from './SellingAdvisor'
 import { MachineryLink } from '../Home/LocalServices'
 import ShareOffer from '../ShareOffer'
 import MachineImage from '../Tools/MachineImage'
-import compressPhoto from '../../compressPhoto'
+import PhotoPicker from '../../PhotoPicker'
 import { cropNames, CropPicture, CropPicker } from './CropPicker'
 import useUnsavedChanges from '../../useUnsavedChanges'
 import useListingDraft from '../../useListingDraft'
@@ -50,25 +52,23 @@ function ListingForm({ kind, machines, onAdded, onDirtyChange, onDiscard, select
   function change(field, value) {
     draft.setValues(current => ({ ...current, [field]: value }))
   }
-  const [equipmentPhoto, setEquipmentPhoto] = useState('')
-  const [cropPhoto, setCropPhoto] = useState(false)
+  const [photoBusy, setPhotoBusy] = useState(false)
   const { busy, error, run } = useAction()
   const crop = kind === 'crop'
-  const dirty = draft.changed || !!equipmentPhoto || cropPhoto || consent || busy
+  const dirty = draft.changed || !!draft.photo || consent || busy || photoBusy
   useEffect(() => {
     onDirtyChange(dirty)
     return () => onDirtyChange(false)
   }, [dirty, onDirtyChange])
   function discard() {
     draft.clear()
-    setEquipmentPhoto('')
-    setCropPhoto(false)
     setConsent(false)
     form.current.reset()
     onDiscard()
   }
   function publish(event) {
     event.preventDefault()
+    if (photoBusy) return
     const data = new FormData(event.currentTarget)
     const body = {
       kind, title: data.get('title').trim(), description: data.get('description').trim(),
@@ -79,9 +79,7 @@ function ListingForm({ kind, machines, onAdded, onDirtyChange, onDiscard, select
       crop: crop ? data.get('crop') : undefined,
     }
     run(async () => {
-      const photo = data.get('photo')
-      if (equipmentPhoto) body.photo = equipmentPhoto
-      else if (photo?.size) body.photo = await compressPhoto(photo, t)
+      if (draft.photo) body.photo = draft.photo
       const created = await api('/listings', { method: 'POST', body })
       draft.clear()
       if (registering && created.operatorRegisteredAt) setUser({ ...user, operatorRegisteredAt: created.operatorRegisteredAt })
@@ -99,10 +97,10 @@ function ListingForm({ kind, machines, onAdded, onDirtyChange, onDiscard, select
       'இந்த உலாவியில் வரைவைச் சேமிக்க முடியவில்லை. வெளியிடும் வரை பக்கத்தைத் திறந்து வைத்திருக்கவும்.',
       'ఈ బ్రౌజర్‌లో డ్రాఫ్ట్ సేవ్ కాలేదు. ప్రచురించే వరకు ఈ పేజీ తెరిచి ఉంచండి.',
       'इस ब्राउज़र में ड्राफ़्ट सहेजा नहीं गया। प्रकाशित करने तक पेज खुला रखें।')}</p>}
-    <small>{t('Listing text is kept in this tab for this account. Photos and consent are not saved.',
-      'விளம்பர உரை இந்தக் கணக்கிற்கு இந்தத் தாவலில் இருக்கும். படங்களும் ஒப்புதலும் சேமிக்கப்படாது.',
-      'ప్రకటన వచనం ఈ ఖాతా కోసం ఈ ట్యాబ్‌లో ఉంటుంది. ఫోటోలు, సమ్మతి సేవ్ కావు.',
-      'लिस्टिंग का टेक्स्ट इस खाते के लिए इसी टैब में रहता है। फ़ोटो और सहमति सहेजी नहीं जातीं।')}</small>
+    <small>{t('Listing text is kept in this tab for this account. Keeping a photo is optional. Operator consent is never saved.',
+      'விளம்பர உரை இந்தக் கணக்கிற்கு இந்தத் தாவலில் இருக்கும். படத்தை வைத்திருப்பது விருப்பம். இயக்குநர் ஒப்புதல் சேமிக்கப்படாது.',
+      'ప్రకటన వచనం ఈ ఖాతా కోసం ఈ ట్యాబ్‌లో ఉంటుంది. ఫోటో ఉంచడం ఐచ్ఛికం. ఆపరేటర్ సమ్మతి సేవ్ కాదు.',
+      'लिस्टिंग का टेक्स्ट इस खाते के लिए इसी टैब में रहता है। फ़ोटो रखना वैकल्पिक है। चालक की सहमति सहेजी नहीं जाती।')}</small>
     <strong>{crop ? t('1. Crop and location','1. பயிரும் இடமும்','1. పంట, ప్రాంతం','1. फ़सल और स्थान')
       : t('1. Service and location','1. சேவையும் இடமும்','1. సేవ, ప్రాంతం','1. सेवा और स्थान')}</strong>
     <div className="trade-fields">
@@ -157,25 +155,24 @@ function ListingForm({ kind, machines, onAdded, onDirtyChange, onDiscard, select
         t('Variety, harvest date and pickup options','ரகம், அறுவடை தேதி, பெறும் முறை','రకం, కోత తేదీ, తీసుకునే విధానం','किस्म, कटाई की तारीख और माल लेने के विकल्प') :
         t('Fuel, travel costs and what is included','எரிபொருள், பயணச் செலவு மற்றும் சேர்க்கப்பட்டவை','ఇంధనం, ప్రయాణ ఖర్చులు, ధరలో ఉన్నవి','ईंधन, यात्रा खर्च और दर में क्या शामिल है')} />
     </label>
-    {crop && <label>{t('Crop photo (optional, public)','பயிர் படம் (விருப்பம், பொதுவில் தெரியும்)','పంట ఫోటో (ఐచ్ఛికం, అందరికీ కనిపిస్తుంది)','फसल की फोटो (वैकल्पिक, सार्वजनिक)')} · JPEG, PNG, WebP ≤ 15 MB
-      <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event => setCropPhoto(Boolean(event.target.files[0]))} />
-    </label>}
-    {!crop && <div className="equipment-upload">
-      <label>{t('Equipment photo (optional, public)','கருவி படம் (விருப்பம், பொதுவில் தெரியும்)','పరికరం ఫోటో (ఐచ్ఛికం, అందరికీ కనిపిస్తుంది)','यंत्र की फ़ोटो (वैकल्पिक, सार्वजनिक)')} · JPEG, PNG, WebP ≤ 15 MB
-        {!equipmentPhoto && <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event => {
-          const file = event.target.files[0]
-          if (!file) return
-          event.target.value = ''
-          run(async () => setEquipmentPhoto(await compressPhoto(file, t)))
-        }} />}
+    <PhotoPicker label={crop ? t('Crop photo (optional, public)','பயிர் படம் (விருப்பம், பொதுவில் தெரியும்)','పంట ఫోటో (ఐచ్ఛికం, అందరికీ కనిపిస్తుంది)','फसल की फोटो (वैकल्पिक, सार्वजनिक)')
+      : t('Equipment photo (optional, public)','கருவி படம் (விருப்பம், பொதுவில் தெரியும்)','పరికరం ఫోటో (ఐచ్ఛికం, అందరికీ కనిపిస్తుంది)','यंत्र की फ़ोटो (वैकल्पिक, सार्वजनिक)')}
+      value={draft.photo} onChange={draft.setPhoto} disabled={busy} onBusyChange={setPhotoBusy} />
+    {draft.photo && <>
+      <label className="trade-check">
+        <input type="checkbox" checked={draft.keepPhoto} disabled={busy || photoBusy} onChange={event => draft.setKeepPhoto(event.target.checked)} />
+        {t('Keep this photo in my draft on this device','இந்தச் சாதனத்தில் என் வரைவில் இந்தப் படத்தை வைத்திரு','ఈ పరికరంలో నా డ్రాఫ్ట్‌లో ఈ ఫోటో ఉంచండి','इस डिवाइस पर मेरे ड्राफ़्ट में यह फ़ोटो रखें')}
       </label>
-      {equipmentPhoto && <div className="trade-row">
-        <img src={`data:image/jpeg;base64,${equipmentPhoto}`} alt={t('Photo preview','பட முன்னோட்டம்','ఫోటో ప్రివ్యూ','फ़ोटो पूर्वावलोकन')} />
-        <button type="button" className="trade-button" disabled={busy} onClick={() => setEquipmentPhoto('')}>
-          {t('Remove photo','படத்தை நீக்கு','ఫోటో తీసివేయండి','फ़ोटो हटाएँ')}
-        </button>
-      </div>}
-    </div>}
+      <p className="farm-warning" role="status">{draft.keepPhoto && !draft.storageError
+        ? t('Photo kept in this tab for this account, not uploaded yet. Publishing, discarding or signing out clears the draft.',
+          'படம் இந்தக் கணக்கிற்கு இந்தத் தாவலில் உள்ளது; இன்னும் பதிவேற்றப்படவில்லை. வெளியிடுதல், நீக்குதல் அல்லது வெளியேறுதல் வரைவைக் காலி செய்யும்.',
+          'ఫోటో ఈ ఖాతా కోసం ఈ ట్యాబ్‌లో ఉంది; ఇంకా అప్‌లోడ్ కాలేదు. ప్రచురించడం, రద్దు చేయడం లేదా లాగ్ అవుట్ డ్రాఫ్ట్‌ను తొలగిస్తుంది.',
+          'फ़ोटो इस खाते के लिए इसी टैब में है; अभी अपलोड नहीं हुई। प्रकाशित करने, रद्द करने या लॉग आउट करने पर ड्राफ़्ट मिटता है।')
+        : t('Photo not saved yet. Publish to upload it, or opt in to keep it in this tab. Otherwise choose it again after closing.',
+          'படம் இன்னும் சேமிக்கப்படவில்லை. பதிவேற்ற வெளியிடவும் அல்லது இந்தத் தாவலில் வைத்திருக்கத் தேர்வு செய்யவும். இல்லையெனில் மூடிய பின் மீண்டும் தேர்வு செய்யவும்.',
+          'ఫోటో ఇంకా సేవ్ కాలేదు. అప్‌లోడ్‌కు ప్రచురించండి లేదా ఈ ట్యాబ్‌లో ఉంచేందుకు ఎంచుకోండి. లేకపోతే మూసిన తర్వాత మళ్లీ ఎంచుకోవాలి.',
+          'फ़ोटो अभी सहेजी नहीं गई है। अपलोड के लिए प्रकाशित करें या इसी टैब में रखने का विकल्प चुनें। वरना बंद करने के बाद फिर चुनें।')}</p>
+    </>}
     {crop && <small>{t('Signed-in buyers can see your phone number.', 'உள்நுழைந்த வாங்குபவர்கள் உங்கள் தொலைபேசி எண்ணைப் பார்க்கலாம்.', 'లాగిన్ అయిన కొనుగోలుదారులు మీ ఫోన్ నంబర్ చూడగలరు.', 'लॉग इन किए खरीदार आपका फ़ोन नंबर देख सकते हैं।')}</small>}
     {registering && <label className="trade-check">
       <input type="checkbox" required checked={consent} onChange={e => setConsent(e.target.checked)} />
@@ -185,10 +182,10 @@ function ListingForm({ kind, machines, onAdded, onDirtyChange, onDiscard, select
         'मुझे चालक के रूप में पंजीकृत करें। मेरा नाम, सेवा क्षेत्र और दरें दिखाएँ। मेरी मंज़ूरी के बाद ही बुकिंग करने वाले किसान को मेरा फ़ोन नंबर दें।')}
     </label>}
     <Failure error={error} />
-    <button className="trade-button trade-primary" disabled={busy || (registering && !consent)}>
+    <button className="trade-button trade-primary" disabled={busy || photoBusy || (registering && !consent)}>
       {t('Publish listing', 'விளம்பரம் வெளியிடு', 'ప్రకటన ప్రచురించండి', 'विज्ञापन प्रकाशित करें')}
     </button>
-    {dirty && <button type="button" className="trade-button" disabled={busy} onClick={discard}>
+    {dirty && <button type="button" className="trade-button" disabled={busy || photoBusy} onClick={discard}>
       {t('Discard draft', 'வரைவை நீக்கு', 'డ్రాఫ్ట్ తొలగించండి', 'ड्राफ़्ट हटाएँ')}
     </button>}
   </form>
@@ -419,6 +416,8 @@ export function Listings({ kind, renderBooking, onRemoved, machines }) {
         {user ? t('Complete profile','சுயவிவரத்தை நிறைவு செய்க','ప్రొఫైల్ పూర్తి చేయండి','प्रोफ़ाइल पूरी करें') : t('Sign in', 'உள்நுழைக', 'లాగిన్', 'लॉग इन करें')} · {createLabel}
       </Link>}
     </div>
+    {crop && <BuyerBoard />}
+    {crop && <SellingAdvisor />}
     {!crop && <p>{t('Book an operator at their rate per acre or hour.', 'இயக்குநர் நிர்ணயித்த ஏக்கர் அல்லது மணிநேரக் கட்டணத்தில் முன்பதிவு செய்யுங்கள்.', 'ఆపరేటర్ నిర్ణయించిన ఎకరం లేదా గంట ధరకు బుక్ చేయండి.', 'चालक की प्रति एकड़ या घंटे की दर पर बुक करें।')}</p>}
     {!crop && creating && <details className="trade-panel rental-guide">
       <summary>{t('Operator checklist','இயக்குநர் சரிபார்ப்புப் பட்டியல்','ఆపరేటర్ తనిఖీ జాబితా','चालक की जाँच सूची')}</summary>

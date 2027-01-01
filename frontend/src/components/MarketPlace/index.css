@@ -98,6 +98,9 @@
   box-shadow: var(--shadow);
 }
 
+.trade details.trade-panel > summary { color: var(--green); font-weight: 700; cursor: pointer; }
+.trade details.trade-panel[open] > summary { margin-bottom: 16px; }
+
 .account-signal {
   display: inline-flex;
   align-items: center;

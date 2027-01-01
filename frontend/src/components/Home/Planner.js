@@ -4,7 +4,7 @@ import { useFarm } from '../../Farm'
 import { locationLabel } from '../../placeNames'
 import { farmAlerts, weatherAdvice } from '../../weatherAlerts'
 import { cropGuide, soilName } from '../Crops'
-import { Results, useResults } from '../MarketPlace/shared'
+import { Results, rupees, useResults } from '../MarketPlace/shared'
 import { farmGuides } from './Guides'
 
 function CropMatch() {
@@ -156,9 +156,45 @@ function SchemeMatch() {
   </section>
 }
 
+function Profitability() {
+  const { t, lang } = useFarm()
+  const [estimate, setEstimate] = useState(null)
+  function calculate(event) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const hundredths = key => Math.round(Number(data.get(key)) * 100)
+    const harvest = hundredths('acres') * hundredths('yield')
+    const costs = hundredths('costs')
+    const revenue = Math.round(harvest * hundredths('price') / 10000)
+    setEstimate({ kg: harvest / 10000, revenue: revenue / 100, profit: (revenue - costs) / 100,
+      breakEven: Math.ceil(costs * 10000 / harvest) / 100 })
+  }
+  const number = { type: 'number', min: '0.01', max: '1000000', step: '0.01', required: true }
+  return <section className="trade-panel trade-stack">
+    <h2>{t('Crop profitability calculator','பயிர் லாபக் கணக்கீடு','పంట లాభాల కాలిక్యులేటర్','फ़सल लाभ कैलकुलेटर')}</h2>
+    <form className="trade-stack" onSubmit={calculate} onChange={() => setEstimate(null)}>
+      <div className="trade-fields">
+        <label>{t('Area (acres)','பரப்பு (ஏக்கர்)','విస్తీర్ణం (ఎకరాలు)','क्षेत्र (एकड़)')}<input {...number} name="acres" max="10000" /></label>
+        <label>{t('Expected yield (kg/acre)','விளைச்சல் (கிலோ/ஏக்கர்)','దిగుబడి (కిలోలు/ఎకరం)','उपज (किलो/एकड़)')}<input {...number} name="yield" /></label>
+        <label>{t('Total season costs (₹)','மொத்த பருவச் செலவு (₹)','మొత్తం సీజన్ ఖర్చు (₹)','मौसम का कुल खर्च (₹)')}<input {...number} min="0" max="1000000000" name="costs" /></label>
+        <label>{t('Selling price (₹/kg)','விற்பனை விலை (₹/கிலோ)','అమ్మకపు ధర (₹/కిలో)','बिक्री भाव (₹/किलो)')}<input {...number} max="10000" name="price" /></label>
+      </div>
+      <button className="trade-button trade-primary">{t('Estimate profit','லாபம் கணக்கிடு','లాభం అంచనా','लाभ का अनुमान')}</button>
+    </form>
+    {estimate && <output className="trade-stack">
+      <span>{t('Harvest','அறுவடை','దిగుబడి','उपज')}: {estimate.kg} kg</span>
+      <span>{t('Revenue','வருவாய்','ఆదాయం','आय')}: {rupees(estimate.revenue, lang)}</span>
+      <strong>{estimate.profit < 0 ? t('Estimated loss','மதிப்பிட்ட நஷ்டம்','అంచనా నష్టం','अनुमानित नुकसान')
+        : t('Estimated profit','மதிப்பிட்ட லாபம்','అంచనా లాభం','अनुमानित लाभ')}: {rupees(Math.abs(estimate.profit), lang)}</strong>
+      <span>{t('Break-even price','செலவை ஈடுசெய்யும் விலை','ఖర్చు తిరిగి వచ్చే ధర','लागत वसूली भाव')}: {rupees(estimate.breakEven, lang)}/kg</span>
+    </output>}
+  </section>
+}
+
 export default function Planner() {
   return <div className="trade trade-stack farm-planner">
     <CropMatch />
+    <Profitability />
     <FieldWeather />
     <SoilReport />
     <SchemeMatch />

@@ -131,6 +131,15 @@ body.dark-mode .farm-app {
 .unsaved-dialog::backdrop { background: #0008; }
 .unsaved-dialog .trade-row { justify-content: flex-end; }
 
+.photo-picker, .photo-editor { display: grid; gap: 12px; min-width: 0; }
+.photo-picker input[type="file"] { max-width: 100%; }
+.photo-picker .photo-preview { width: min(100%, 320px); max-height: 280px; object-fit: contain; border-radius: 12px; }
+.photo-picker .photo-editor[hidden] { display: none; }
+.photo-crop-preview { position: relative; width: min(100%, 320px); aspect-ratio: 1; overflow: hidden; background: var(--surface-soft); }
+.photo-picker .photo-crop-preview img { position: absolute; max-width: none; object-fit: fill; }
+.photo-picker .trade-row { flex-wrap: wrap; }
+.photo-picker input[type="range"] { width: 100%; min-height: 44px; padding: 0; accent-color: var(--green); }
+
 .farm-app .skip-link:focus {
   transform: translateY(0);
 }

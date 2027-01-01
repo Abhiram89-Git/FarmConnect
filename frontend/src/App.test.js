@@ -297,6 +297,24 @@ test('write requests are not timed out or retried automatically', async () => {
   }
 });
 
+test('season calculator accounts for acreage, rounds break-even up and clears outdated results', async () => {
+  window.history.replaceState({}, '', '/planner');
+  render(<App />);
+  await screen.findByText('Crop profitability calculator');
+  const enter = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  enter('Area (acres)', '1.5');
+  enter('Expected yield (kg/acre)', '200');
+  enter('Total season costs (₹)', '4000');
+  enter('Selling price (₹/kg)', '12');
+  fireEvent.click(screen.getByText('Estimate profit'));
+  expect(screen.getByText('Estimated loss: ₹400')).toBeVisible();
+  expect(screen.getByText('Break-even price: ₹13.34/kg')).toBeVisible();
+  enter('Selling price (₹/kg)', '15');
+  expect(screen.queryByText(/Estimated loss/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText('Estimate profit'));
+  expect(screen.getByText('Estimated profit: ₹500')).toBeVisible();
+});
+
 test('planner distinguishes guide examples from local matches and keeps soil results on device', async () => {
   window.history.replaceState({}, '', '/planner?source=share');
   const api = global.fetch;
@@ -986,7 +1004,16 @@ test('profile photo removal can be discarded and is only submitted on save', asy
 describe('unsaved form protection', () => {
   let user;
   let publishingFails;
+  let previousBitmap;
+  let canvas;
+  let encode;
+  let drawImage;
   beforeEach(() => {
+    previousBitmap = global.createImageBitmap;
+    global.createImageBitmap = jest.fn(async () => ({ width: 640, height: 480, close: jest.fn() }));
+    drawImage = jest.fn();
+    canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage, fillRect: jest.fn() });
+    encode = jest.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,/9j/YQ==');
     user = { id: 71, phone: '+919000000000', name: 'Test grower', state: 'Tamil Nadu', district: 'Salem' };
     publishingFails = false;
     window.history.replaceState({}, '', '/account');
@@ -1006,6 +1033,139 @@ describe('unsaved form protection', () => {
       }
       throw new Error(url);
     });
+  });
+  afterEach(() => {
+    global.createImageBitmap = previousBitmap;
+    canvas.mockRestore();
+    encode.mockRestore();
+  });
+
+  test('profile photo cropping previews changes and uploads only on Save profile', async () => {
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText(/Profile photo ·/), { target: { files: [new File(['photo'], 'profile.jpg', { type: 'image/jpeg' })] } });
+    expect(await screen.findByAltText('Photo preview')).toHaveAttribute('src', 'data:image/jpeg;base64,/9j/YQ==');
+    expect(screen.getByText(/Photo changes are not saved yet/)).toBeVisible();
+    expect(global.fetch.mock.calls.some(([url]) => url === '/api/profile')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Crop / zoom' }));
+    expect(screen.getByRole('button', { name: 'Save profile' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Crop shape'), { target: { value: 'square' } });
+    fireEvent.change(screen.getByLabelText('Zoom'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Horizontal position'), { target: { value: '100' } });
+    fireEvent.change(screen.getByLabelText('Vertical position'), { target: { value: '0' } });
+    encode.mockReturnValue('data:image/jpeg;base64,/9j/Yg==');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply crop' }));
+    await waitFor(() => expect(screen.getByAltText('Photo preview')).toHaveAttribute('src', 'data:image/jpeg;base64,/9j/Yg=='));
+    expect(drawImage).toHaveBeenLastCalledWith(expect.anything(), 400, 0, 240, 240, 0, 0, 240, 240);
+    fireEvent.click(screen.getByRole('button', { name: 'Crop / zoom' }));
+    fireEvent.change(screen.getByLabelText('Zoom'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel crop' }));
+    expect(screen.getByAltText('Photo preview')).toHaveAttribute('src', 'data:image/jpeg;base64,/9j/Yg==');
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    expect(await screen.findByText('Profile saved')).toBeVisible();
+    expect(global.fetch).toHaveBeenCalledWith('/api/profile', expect.objectContaining({ method: 'PUT',
+      body: JSON.stringify({ name: 'Test grower', state: 'Tamil Nadu', district: 'Salem', photo: '/9j/Yg==' }) }));
+    expect(screen.queryByText(/Photo changes are not saved yet/)).not.toBeInTheDocument();
+  });
+
+  test.each([['crop', '/marketplace?sell=1', 'Crop name', 'Crop photo', 'Sell a crop'],
+    ['equipment', '/tools?sell=1', 'Service name', 'Equipment photo', 'Offer a service']])(
+    '%s photos are retained only with opt-in, restored on reopening, and removed on opt-out or discard',
+    async (kind, path, title, label, reopen) => {
+      window.history.replaceState({}, '', path);
+      render(<App />);
+      fireEvent.change(await screen.findByLabelText(title), { target: { value: 'Photo draft' } });
+      const select = () => fireEvent.change(screen.getByLabelText(new RegExp(`${label} \\(`)), {
+        target: { files: [new File(['photo'], 'listing.jpg', { type: 'image/jpeg' })] }
+      });
+      select();
+      await screen.findByAltText('Photo preview');
+      const key = `farmListingDraft:71:${kind}`;
+      const retention = /Keep this photo in my draft/;
+      expect(screen.getByLabelText(retention)).not.toBeChecked();
+      expect(JSON.parse(sessionStorage.getItem(key))).not.toHaveProperty('photo');
+      fireEvent.click(screen.getByLabelText(retention));
+      expect(JSON.parse(sessionStorage.getItem(key)).photo).toBe('/9j/YQ==');
+      fireEvent.click(screen.getByRole('button', { name: 'Close form' }));
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave without saving' }));
+      fireEvent.click(screen.getByRole('button', { name: reopen }));
+      expect(await screen.findByAltText('Photo preview')).toHaveAttribute('src', 'data:image/jpeg;base64,/9j/YQ==');
+      expect(screen.getByLabelText(retention)).toBeChecked();
+      fireEvent.click(screen.getByLabelText(retention));
+      expect(JSON.parse(sessionStorage.getItem(key))).not.toHaveProperty('photo');
+      fireEvent.click(screen.getByLabelText(retention));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
+      expect(JSON.parse(sessionStorage.getItem(key))).not.toHaveProperty('photo');
+      select();
+      await screen.findByAltText('Photo preview');
+      expect(screen.getByLabelText(retention)).not.toBeChecked();
+      fireEvent.click(screen.getByLabelText(retention));
+      fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
+      expect(sessionStorage.getItem(key)).toBeNull();
+      expect(screen.queryByAltText('Photo preview')).not.toBeInTheDocument();
+    });
+
+  test('photo draft storage failure preserves text and the current preview without claiming it was retained', async () => {
+    window.history.replaceState({}, '', '/marketplace?sell=1');
+    const setItem = Storage.prototype.setItem;
+    const storage = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
+      if (key.startsWith('farmListingDraft:') && JSON.parse(value).photo) throw new DOMException('Full', 'QuotaExceededError');
+      return setItem.call(this, key, value);
+    });
+    const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      render(<App />);
+      fireEvent.change(await screen.findByLabelText('Crop name'), { target: { value: 'Keep text' } });
+      fireEvent.change(screen.getByLabelText(/Crop photo \(/), { target: { files: [new File(['photo'], 'crop.jpg', { type: 'image/jpeg' })] } });
+      await screen.findByAltText('Photo preview');
+      fireEvent.click(screen.getByLabelText(/Keep this photo in my draft/));
+      expect(await within(screen.getByRole('form', { name: 'New listing' })).findByRole('alert')).toHaveTextContent('Draft could not be saved');
+      expect(screen.queryByText(/Photo kept in this tab/)).not.toBeInTheDocument();
+      expect(JSON.parse(sessionStorage.getItem('farmListingDraft:71:crop'))).toMatchObject({ values: { title: 'Keep text' } });
+      expect(JSON.parse(sessionStorage.getItem('farmListingDraft:71:crop'))).not.toHaveProperty('photo');
+      expect(screen.getByAltText('Photo preview')).toBeVisible();
+    } finally {
+      storage.mockRestore();
+      warning.mockRestore();
+    }
+  });
+
+  test('invalid photo replacement keeps the previous preview and opt-in draft intact', async () => {
+      window.history.replaceState({}, '', '/marketplace?sell=1');
+      const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        render(<App />);
+        const input = await screen.findByLabelText(/Crop photo \(/);
+        fireEvent.change(input, { target: { files: [new File(['photo'], 'crop.jpg', { type: 'image/jpeg' })] } });
+        await screen.findByAltText('Photo preview');
+        fireEvent.click(screen.getByLabelText(/Keep this photo in my draft/));
+        fireEvent.change(input, { target: { files: [new File(['text'], 'invalid.txt', { type: 'text/plain' })] } });
+        expect(await within(screen.getByRole('form', { name: 'New listing' })).findByRole('alert')).toHaveTextContent('Could not prepare this photo');
+        expect(screen.getByAltText('Photo preview')).toHaveAttribute('src', 'data:image/jpeg;base64,/9j/YQ==');
+        expect(JSON.parse(sessionStorage.getItem('farmListingDraft:71:crop')).photo).toBe('/9j/YQ==');
+        expect(screen.getByRole('button', { name: 'Publish listing' })).toBeEnabled();
+      } finally {
+        warning.mockRestore();
+      }
+    });
+
+  test('damaged retained photos restore listing text with a warning, not a broken image', async () => {
+      window.history.replaceState({}, '', '/marketplace?sell=1');
+      const first = render(<App />);
+      fireEvent.change(await screen.findByLabelText('Crop name'), { target: { value: 'Recover this listing' } });
+      const key = 'farmListingDraft:71:crop';
+      sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key)), photo: 'invalid image' }));
+      first.unmount();
+      const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        render(<App />);
+        expect(await within(await screen.findByRole('form', { name: 'New listing' })).findByRole('alert')).toHaveTextContent('Saved listing draft could not be restored');
+        expect(screen.getByLabelText('Crop name')).toHaveValue('Recover this listing');
+        expect(screen.queryByAltText('Photo preview')).not.toBeInTheDocument();
+        expect(JSON.parse(sessionStorage.getItem(key))).not.toHaveProperty('photo');
+        expect(warning).toHaveBeenCalledWith('Cannot restore listing photo', expect.any(Error));
+      } finally {
+        warning.mockRestore();
+      }
   });
 
   test('profile edits warn on navigation and reload, and Stay or Escape preserves the entered values', async () => {
@@ -1037,6 +1197,28 @@ describe('unsaved form protection', () => {
     expect(left.defaultPrevented).toBe(false);
   });
 
+  test('retained photos are isolated between accounts and crop/equipment drafts', async () => {
+    window.history.replaceState({}, '', '/marketplace?sell=1');
+    const first = render(<App />);
+    fireEvent.change(await screen.findByLabelText(/Crop photo \(/), { target: { files: [new File(['photo'], 'crop.jpg', { type: 'image/jpeg' })] } });
+    await screen.findByAltText('Photo preview');
+    fireEvent.click(screen.getByLabelText(/Keep this photo in my draft/));
+    first.unmount();
+    user = { ...user, id: 72 };
+    const other = render(<App />);
+    await screen.findByLabelText('Crop name');
+    expect(screen.queryByAltText('Photo preview')).not.toBeInTheDocument();
+    expect(sessionStorage.getItem('farmListingDraft:72:crop')).toBeNull();
+    other.unmount();
+    user = { ...user, id: 71 };
+    window.history.replaceState({}, '', '/tools?sell=1');
+    render(<App />);
+    await screen.findByLabelText('Service name');
+    expect(screen.queryByAltText('Photo preview')).not.toBeInTheDocument();
+    expect(JSON.parse(sessionStorage.getItem('farmListingDraft:71:crop')).photo).toBe('/9j/YQ==');
+    expect(sessionStorage.getItem('farmListingDraft:71:equipment')).toBeNull();
+  });
+
   test('saved and discarded profile changes no longer block navigation', async () => {
     render(<App />);
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Saved grower' } });
@@ -1056,7 +1238,7 @@ describe('unsaved form protection', () => {
 
   test('sign-out asks before dropping edits and clears only this account’s listing drafts', async () => {
     sessionStorage.setItem('farmListingDraft:71:crop', 'current crop');
-    sessionStorage.setItem('farmListingDraft:71:equipment', 'current equipment');
+    sessionStorage.setItem('farmListingDraft:71:equipment', JSON.stringify({ photo: '/9j/YQ==' }));
     sessionStorage.setItem('farmListingDraft:72:crop', 'other account');
     render(<App />);
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Unsaved name' } });
@@ -1109,9 +1291,13 @@ describe('unsaved form protection', () => {
     fireEvent.change(screen.getByLabelText('Crop type'), { target: { value: 'paddy' } });
     fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '25' } });
     fireEvent.change(screen.getByLabelText('₹ per unit'), { target: { value: '35' } });
+    fireEvent.change(screen.getByLabelText(/Crop photo \(/), { target: { files: [new File(['photo'], 'crop.jpg', { type: 'image/jpeg' })] } });
+    await screen.findByAltText('Photo preview');
+    fireEvent.click(screen.getByLabelText(/Keep this photo in my draft/));
     fireEvent.click(screen.getByRole('button', { name: 'Publish listing' }));
     expect(await within(screen.getByRole('form', { name: 'New listing' })).findByRole('alert')).toHaveTextContent('Publishing failed. Please retry.');
     expect(JSON.parse(sessionStorage.getItem('farmListingDraft:71:crop')).values.title).toBe('Rice draft');
+    expect(JSON.parse(sessionStorage.getItem('farmListingDraft:71:crop')).photo).toBe('/9j/YQ==');
     publishingFails = false;
     fireEvent.click(screen.getByRole('button', { name: 'Publish listing' }));
     expect(await screen.findByText('Listing published.')).toBeVisible();
@@ -2211,6 +2397,55 @@ test('guest operator registration returns to the service form after sign-in', as
   expect(screen.getByText('Operator checklist')).toBeInTheDocument();
 });
 
+test('buyer posts a request then responds to the displayed offer revision', async () => {
+  window.history.replaceState({}, '', '/marketplace');
+  const original = global.fetch;
+  const calls = [];
+  global.fetch = jest.fn((url, options) => {
+    if (url === '/api/session') return json({ mode: 'local', user: { id: 2, name: 'Buyer', phone: '9000000002', state: 'Tamil Nadu', district: 'Salem' } });
+    if (!url.startsWith('/api/requirements')) return original(url, options);
+    if (options.body) {
+      calls.push([url, JSON.parse(options.body)]);
+      return json({ ok: true });
+    }
+    return json(calls.length ? [{ id: 3, buyer: 2, crop: 'Rice', name: 'Buyer', district: 'Salem', state: 'Tamil Nadu',
+      kg: 100, price: 20, closed: 0, offers: [{ id: 4, grower: 'Grower', price: 23, revision: 3, status: 'buyer' }] }] : []);
+  });
+  render(<App />);
+  await screen.findByRole('button', { name: 'Sell a crop' });
+  fireEvent.click(screen.getByText('Buyer requirements & negotiation'));
+  await screen.findByText('No requests yet.');
+  const form = within(screen.getByText(/Post request/).closest('form'));
+  const enter = (label, value) => fireEvent.change(form.getByLabelText(label), { target: { value } });
+  enter('Crop needed', 'Rice');
+  enter('Quantity (kg)', '100');
+  enter('Price (₹/kg)', '20');
+  fireEvent.click(screen.getByText(/Post request/));
+  fireEvent.click(await screen.findByText('Accept & share numbers'));
+  await waitFor(() => expect(calls).toEqual([
+    ['/api/requirements', { crop: 'Rice', kg: 100, price: 20 }],
+    ['/api/requirements/3', { action: 'accept', offer: 4, revision: 3 }]
+  ]));
+});
+
+test('manual selling estimates rank by proceeds and never treat missing fees as zero', async () => {
+  window.history.replaceState({}, '', '/marketplace');
+  render(<App />);
+  const summary = await screen.findByText('Smart selling advisor');
+  fireEvent.click(summary);
+  const panel = within(summary.closest('details'));
+  const fill = (label, values) => panel.getAllByLabelText(label).forEach((field, i) =>
+    fireEvent.change(field, { target: { value: values[i] } }));
+  fill('Lot weight (kg)', ['1000']);
+  fill('Market name 1', ['Hyderabad']);
+  fill('Market name 2', ['Warangal']);
+  fill('Price (₹/kg)', ['25', '24']);
+  fill('Transport (₹)', ['3000', '1000']);
+  expect(panel.queryByText(/Highest net/)).not.toBeInTheDocument();
+  fill('Fees (₹)', ['0', '0']);
+  expect(panel.getByText(/Highest net/).parentElement).toHaveTextContent('Warangal · Gross ₹24,000 · Net ₹23,000');
+});
+
 test('mandi trends compare exact days and grades and convert kg to quintals', async () => {
   window.history.replaceState({}, '', '/marketplace');
   const item = { district: 'Salem', commodity: 'Cotton', variety: 'Local', grade: 'A', modal: 2400, market: 'Town', date: '2026-02-01' };
@@ -2240,6 +2475,16 @@ test('mandi trends compare exact days and grades and convert kg to quintals', as
     expect(screen.queryByText('₹8,000 / 100 kg')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Harvest weight (kg)'), { target: { value: '250' } });
     expect(screen.getByText('Estimated value before costs: ₹6,000')).toBeVisible();
+    const advisor = within(document.querySelector('.price-trends details.trade-panel'));
+    fireEvent.click(advisor.getByText('Smart selling advisor'));
+    const fill = (field, value) => fireEvent.change(field, { target: { value } });
+    fill(advisor.getByLabelText('Market name 1'), '0');
+    fill(advisor.getByLabelText('Market name 2'), '1');
+    advisor.getAllByLabelText('Fees (₹)').forEach(field => fill(field, '50'));
+    const transport = advisor.getAllByLabelText('Transport (₹)');
+    fill(transport[0], '1000');
+    fill(transport[1], '100');
+    expect(advisor.getByText('Highest net ·').parentElement).toHaveTextContent('Salem · Town · Gross ₹6,000 · Net ₹5,850');
     fireEvent.click(screen.getByText('30 days'));
     expect(screen.getByText(/Both endpoint dates/)).toBeVisible();
     expect(screen.queryByText('↑ +20.0%')).not.toBeInTheDocument();

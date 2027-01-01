@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { api, useFarm } from '../../Farm'
 import { placeName } from '../../placeNames'
+import SellingAdvisor from '../MarketPlace/SellingAdvisor'
 import { Failure, Results, rupees, useAction, useResults } from '../MarketPlace/shared'
 
 const isoDay = date => date?.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1')
@@ -69,6 +70,7 @@ function Compare({ quote, rows }) {
     {kg && <output>{Number(kg) > 0 && Number.isFinite(kg * quote.modal)
       ? `${t('Estimated value before costs','செலவுக்கு முன் மதிப்பு','ఖర్చులకు ముందు అంచనా','खर्च से पहले अनुमानित मूल्य')}: ${money(kg * quote.modal / 100)}`
       : t('Enter a positive weight.','சரியான எடை உள்ளிடவும்.','సరైన బరువు నమోదు చేయండి.','सही वज़न दर्ज करें।')}</output>}
+    {matches.length > 1 && <SellingAdvisor key={JSON.stringify(matches)} reports={matches} weight={kg} />}
   </>
 }
 

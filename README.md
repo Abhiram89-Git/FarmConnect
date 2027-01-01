@@ -8,6 +8,29 @@ Use Node.js 22.13+ (Node 24 LTS recommended) for built-in SQLite.
 - `frontend/`: the existing React application, assets, and dependencies.
 - `backend/`: Express, SQLite by default or opt-in PostgreSQL, session cookies and server-side provider integrations.
 
+## Selling and planning
+
+- **Market → Smart selling advisor** compares the same lot at different markets.
+  Enter prices per kg and total transport and fees per market (enter 0 if none).
+  **Mandi prices → Trends & value** also offers this comparison for matching
+  dated reports, converting prices per 100 kg using the harvest weight.
+  Highest net means estimated sale proceeds after selling costs, not farm profit.
+- **Market → Buyer requirements & negotiation** requires a completed mobile
+  profile. Buyers post a crop, kg and target ₹/kg in their profile district.
+  Each grower can offer once for the full lot. Only the recipient can counter
+  or accept the current price. Either participant can end that negotiation.
+  Acceptance closes the request and reveals phone numbers only to the matched
+  pair on this board; it does not place an order or process payment. Use
+  **Refresh board** to see new offers. Do not put contact details in crop names.
+- **Home → Smart farm planner → Crop profitability calculator** uses acres,
+  expected kg/acre, total season costs (including selling costs) and price/kg.
+  Break-even rounds up to the next paise. Calculator inputs stay on the page.
+
+Restart the backend after upgrading. SQLite creates the tables on startup.
+For existing PostgreSQL installations, run `backend/postgres-requests.sql`
+once as the schema owner, then reapply `backend/postgres-grants.sql`.
+Fresh `npm.cmd run db:postgres` installations include both tables.
+
 ## First run without paid services
 
 Open two PowerShell terminals at the repository root. Run `npm.cmd ci` in
@@ -237,8 +260,12 @@ use browser-provided wording and may require a prior user interaction.
 Public listing text is restored from this tab's session storage, separately
 for each account and listing kind. Failed publishing keeps the draft; successful
 publishing, **Discard draft**, or signing out clears it. Closing a form keeps its
-text for reopening. Profile details, photos, login codes and operator consent
-are not saved as drafts; photos must be chosen again and consent checked again.
+text for reopening. Listing photos have an unchecked **Keep this photo in my
+draft on this device** option. Opting in keeps the prepared photo only in this
+tab's account-scoped draft, not on the server; publishing, discarding or signing
+out clears it. Unchecking or removing the photo removes it from the draft.
+Without opting in, photos must be chosen again. Profile details, profile photos,
+login codes and operator consent are never saved as drafts.
 Storage failures show a warning instead of claiming the draft was saved.
 The mobile header keeps the **Sign in / Profile** label visible.
 
@@ -491,7 +518,12 @@ FarmConnect account ID, name, location and sign-in method, not contact
 details or Firebase identifiers.
 
 **Profile photos:** In My profile, choose an optional JPEG, PNG or WebP
-(up to 15 MB), preview it and select **Save profile**. Changes and removals
+(up to 15 MB), preview it and select **Save profile**. Profile and listing
+uploads include **Crop / zoom** with original, square and 4:3 shapes and position
+controls. **Apply crop** prepares the image but does not upload or save it.
+Unsaved-photo feedback distinguishes local previews from stored profile photos
+and optional listing drafts. Crop listings now preview photos before publishing.
+Changes and removals
 only take effect on save. The photo is public on your active crop and
 equipment listings, including existing listings. Only upload a photo you
 have permission to publish. Crop photos remain separate. The server stores

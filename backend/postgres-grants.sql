@@ -2,6 +2,7 @@ BEGIN;
 GRANT USAGE ON SCHEMA farmconnect TO farmconnect_app;
 GRANT SELECT, INSERT, UPDATE ON
   farmconnect.users, farmconnect.listings, farmconnect.bookings,
+  farmconnect.buyer_requests, farmconnect.crop_offers,
   farmconnect.demo_orders, farmconnect.dealers, farmconnect.product_reviews,
   farmconnect.dealer_orders, farmconnect.order_notifications, farmconnect.mandi_snapshots
   TO farmconnect_app;

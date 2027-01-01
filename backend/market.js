@@ -27,6 +27,7 @@ function kindOf(kind) {
 }
 
 module.exports = function registerMarket(app, db, requireUser) {
+  require('./buyer-requests')(app, db, requireUser, profile);
   if (!db.postgres) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS listings (

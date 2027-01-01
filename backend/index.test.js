@@ -43,6 +43,37 @@ async function start(t, database = ':memory:', local = true, postgresPool) {
   return { client, login, getCode: () => code, db: app.locals.db };
 }
 
+test('full-lot offers alternate privately and only the accepted pair receives contact details', async t => {
+  const { login } = await start(t);
+  const buyer = await login(1), seller = await login(2), other = await login(3);
+  const path = '/requirements';
+  const request = { crop: 'Rice', kg: 500, price: 25 };
+  await buyer(path, 'POST', { ...request, kg: 0 }, 400);
+  const { id } = await buyer(path, 'POST', request, 201);
+  const url = `${path}/${id}`;
+  const bid = { action: 'offer', price: 30 };
+  await buyer(url, 'POST', bid, 400);
+  await seller(url, 'POST', bid);
+  await seller(url, 'POST', bid, 409);
+  assert.deepEqual((await other(path))[0].offers, []);
+  const [offer] = (await buyer(path))[0].offers;
+  assert.equal(offer.phone, null);
+  const reply = { action: 'accept', offer: offer.id, revision: 1 };
+  await other(url, 'POST', reply, 403);
+  await seller(url, 'POST', reply, 409);
+  await other(url, 'POST', bid);
+  await buyer(url, 'POST', { ...reply, action: 'counter', price: 28.5 });
+  await seller(url, 'POST', reply, 409);
+  await seller(url, 'POST', { ...reply, revision: 2 });
+  const [deal] = (await seller(path))[0].offers;
+  assert.equal(deal.price, 28.5);
+  assert.equal(deal.phone, '+919000000001');
+  assert.equal((await buyer(path))[0].offers.find(o => o.id === offer.id).phone, '+919000000002');
+  const [lost] = (await other(path))[0].offers;
+  assert.equal(lost.phone, null);
+  await buyer(url, 'POST', { ...reply, offer: lost.id }, 409);
+});
+
 test('readiness detects database failures without exposing internals or failing liveness', async t => {
   const { client, db } = await start(t);
   const call = client();

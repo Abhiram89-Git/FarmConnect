@@ -30,7 +30,7 @@ async function exportTable(client, folder, table) {
 async function backup(client, root) {
   await mkdir(root, { recursive: true, mode: 0o700 });
   const folder = await mkdtemp(join(root, `postgres-${Date.now()}-`));
-  const manifest = { version: 1, tables: {} };
+  const manifest = { version: 2, tables: {} };
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   try {
     await client.query('SET LOCAL row_security = off');
@@ -67,8 +67,9 @@ async function scheduledBackup(client, root) {
 
 async function restore(folder, target) {
   const manifest = JSON.parse(await readFile(join(folder, 'manifest.json'), 'utf8'));
-  if (manifest.version !== 1) throw new Error('Unsupported backup version.');
+  if (![1, 2].includes(manifest.version)) throw new Error('Unsupported backup version.');
   await initializeSchema(target, async table => {
+    if (manifest.version === 1 && ['buyer_requests', 'crop_offers'].includes(table)) return 0;
     const file = join(folder, `${table}.jsonl`);
     const entry = manifest.tables?.[table];
     if (!entry || await checksum(file) !== entry.sha256) throw new Error(`Checksum mismatch: ${table}`);

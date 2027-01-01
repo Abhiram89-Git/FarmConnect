@@ -3,14 +3,16 @@ const { join } = require('node:path');
 const { Client } = require('pg');
 const { connectionOptions } = require('./database');
 
-const schema = readFileSync(join(__dirname, 'postgres.sql'), 'utf8');
+const schema = ['postgres.sql', 'postgres-requests.sql'].map(file => readFileSync(join(__dirname, file), 'utf8')).join('\n');
 const tables = [
   'users', 'listings', 'bookings', 'favourites', 'demo_orders', 'dealers',
-  'dealer_stock', 'product_reviews', 'dealer_orders', 'order_notifications', 'mandi_snapshots'
+  'dealer_stock', 'product_reviews', 'dealer_orders', 'order_notifications', 'mandi_snapshots',
+  'buyer_requests', 'crop_offers'
 ];
 
 async function copyFixtures(target, source, table) {
   const columns = source.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
+  if (!columns.length && ['buyer_requests', 'crop_offers'].includes(table)) return 0;
   const fields = columns.map(name => `"${name.replaceAll('"', '""')}"`).join(',');
   const params = columns.map((_, i) => `$${i + 1}`).join(',');
   const insert = `INSERT INTO ${table} (${fields}) VALUES (${params})`;
